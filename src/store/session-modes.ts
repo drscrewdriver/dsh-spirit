@@ -21,6 +21,14 @@ export interface SessionModeEntry {
   off?: boolean;
   /** 旁路：记录与派生照常，不注入。 */
   bypass?: boolean;
+  /**
+   * 持久排除：该会话的**原始数据永不进入** spirit 的体验记录与蒸馏。
+   *
+   * 与 `off` 的区别：off 是"本会话现在不参与"（切回即恢复，长觉仍会扫到它的
+   * 历史事件）；excluded 是面向未来的硬阻断——体验监听直接隐身、长觉遍历跳过。
+   * 缺省/undefined = 不排除（向后兼容旧文件）。
+   */
+  excluded?: boolean;
 }
 
 type ModesMap = Record<string, SessionModeEntry>;
@@ -51,8 +59,9 @@ export class SessionModeStore {
       const clean: SessionModeEntry = {};
       if (item.off === true) clean.off = true;
       if (item.bypass === true) clean.bypass = true;
-      // 两个标记都没有 ⇒ 不写入表（跟随全局即"无条目"，留着空对象会让文件只增不减）
-      if (clean.off === true || clean.bypass === true) next[sessionId] = clean;
+      if (item.excluded === true) clean.excluded = true;
+      // 三个标记都没有 ⇒ 不写入表（跟随全局即"无条目"，留着空对象会让文件只增不减）
+      if (clean.off === true || clean.bypass === true || clean.excluded === true) next[sessionId] = clean;
     }
     this.modes = next;
   }
@@ -77,6 +86,24 @@ export class SessionModeStore {
   }
 
   /**
+   * 持久排除判定：该会话的原始数据永不进入体验记录与蒸馏。
+   *
+   * 只认显式 true——缺省、损坏、旧文件无此键一律 = 不排除。
+   * **不受 `off` 影响**：排除是独立判据，且不跟随启动默认（默认只管 off）。
+   */
+  isExcluded(sessionId: string): boolean {
+    return this.get(sessionId).excluded === true;
+  }
+
+  /** 当前被持久排除的会话 id 列表（面板计数与长觉过滤用）。 */
+  excludedSessions(): string[] {
+    this.load();
+    const out: string[] = [];
+    for (const [sid, e] of Object.entries(this.modes)) if (e.excluded === true) out.push(sid);
+    return out;
+  }
+
+  /**
    * 设置会话覆盖。两个标记全清 ⇒ 删掉条目（回到"跟随全局"），并广播落盘。
    *
    * @returns 是否已落盘（false = 文件被占用或不可写；内存态已生效，下次写盘会带上）
@@ -86,8 +113,11 @@ export class SessionModeStore {
     const next: SessionModeEntry = {};
     if (patch.off === true) next.off = true;
     if (patch.bypass === true && next.off !== true) next.bypass = true;
-    if (next.off === undefined && next.bypass === undefined) delete this.modes[sessionId];
-    else this.modes[sessionId] = next;
+    // 排除与 off/bypass 正交：三者可并存（off 管"现在不参与"，excluded 管"永不蒸馏"）
+    if (patch.excluded === true) next.excluded = true;
+    if (next.off === undefined && next.bypass === undefined && next.excluded === undefined) {
+      delete this.modes[sessionId];
+    } else this.modes[sessionId] = next;
     return this.persist();
   }
 

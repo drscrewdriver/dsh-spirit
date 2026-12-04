@@ -144,7 +144,7 @@ export class SpiritStats {
   }
 
   /** 取某个 agent 的快照（面板/pill 数据源；找不到返回 null，不编零值假数据）。 */
-  snapshot(agentId: string, mode: { off: boolean; bypass: boolean }): SpiritSessionStats | null {
+  snapshot(agentId: string, mode: { off: boolean; bypass: boolean; excluded: boolean }): SpiritSessionStats | null {
     const row = this.byAgent.get(agentId);
     if (row === undefined) return null;
     const mood: SpiritMoodView | null =

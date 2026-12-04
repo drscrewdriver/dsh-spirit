@@ -153,12 +153,16 @@ export interface SpiritSessionModeRequest {
   sessionId: string;
   off?: boolean;
   bypass?: boolean;
+  /** 持久排除：true = 该会话原始数据永不进入体验记录与蒸馏；缺省 = 不动。 */
+  excluded?: boolean;
 }
 
 export interface SpiritSessionModeResult {
   sessionId: string;
   off: boolean;
   bypass: boolean;
+  /** 持久排除态（false = 不排除）。 */
+  excluded: boolean;
   /** 是否已落盘（false = 内存态已生效但文件不可写，重启后会丢）。 */
   persisted: boolean;
 }
@@ -416,7 +420,7 @@ export interface SpiritSessionStats {
   /** 当前档位（无会话运行态时为 null）。 */
   mood: SpiritMoodView | null;
   /** 会话级覆盖现状。 */
-  mode: { off: boolean; bypass: boolean };
+  mode: { off: boolean; bypass: boolean; excluded: boolean };
   /**
    * v0.2 淡出计数族（调参 SOP 的指标腿；累计整数，未启用淡出时全 0/缺省）：
    * full/gist/held = 历轮形态分布累加；pool = 候选池累加；churn = 发卡轮次（重发强度代理）。
@@ -2008,7 +2012,7 @@ export interface SpiritChronicleResult {
 }
 
 /** 插件版本（与 package.json / dsh.plugin.json 同串，由门禁核对）。 */
-export const SPIRIT_VERSION = '0.13.9';
+export const SPIRIT_VERSION = '0.13.10';
 
 
 

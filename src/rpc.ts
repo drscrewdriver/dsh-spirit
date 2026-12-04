@@ -347,6 +347,15 @@ function mergePersonaPatch(current: PersonaCard, raw: unknown): Record<string, u
 /** 单个端点的分发（与 HTTP 层解耦，便于单测直调）。 */
 export async function handleEndpoint(endpoint: string, payload: Record<string, unknown>, deps: RpcDeps): Promise<RpcResult<unknown>> {
   const name = endpoint.startsWith(SPIRIT_RPC_PREFIX) ? endpoint.slice(SPIRIT_RPC_PREFIX.length) : endpoint;
+  /**
+   * 持久排除判定（防御式）：测试替身 / 旧装配面可能只实现 isOff+isBypass。
+   * 方法缺席 ⇒ 视为不排除，与改造前逐字节一致。
+   */
+  const modeExcluded = (sessionId: string): boolean => {
+    const fn = (deps.modes as { isExcluded?: (id: string) => boolean }).isExcluded;
+    return typeof fn === 'function' ? fn.call(deps.modes, sessionId) === true : false;
+  };
+
   switch (name) {
     case 'session-stats': {
       let sessionId = str(payload['sessionId']);
@@ -354,7 +363,11 @@ export async function handleEndpoint(endpoint: string, payload: Record<string, u
       if (sessionId === '') sessionId = deps.stats.latest()?.sessionId ?? '';
       if (sessionId === '') return err('no-session', '还没有任何会话记录');
       const agentId = deps.stats.agentOfSession(sessionId) ?? '';
-      const mode = { off: deps.modes.isOff(sessionId), bypass: deps.modes.isBypass(sessionId) };
+      const mode = {
+        off: deps.modes.isOff(sessionId),
+        bypass: deps.modes.isBypass(sessionId),
+        excluded: modeExcluded(sessionId),
+      };
       const snapshot: SpiritSessionStats | null = agentId === '' ? null : deps.stats.snapshot(agentId, mode);
       if (snapshot === null) return err('no-session', '该会话尚无运行数据（未注入过或已销毁）');
       return ok({ ...snapshot, sessionId });
@@ -1176,6 +1189,7 @@ export async function handleEndpoint(endpoint: string, payload: Record<string, u
         sessionId,
         off: deps.modes.isOff(sessionId),
         bypass: deps.modes.isBypass(sessionId),
+        excluded: modeExcluded(sessionId),
         persisted: true,
       } satisfies SpiritSessionModeResult);
     }
@@ -1190,6 +1204,7 @@ export async function handleEndpoint(endpoint: string, payload: Record<string, u
         sessionId,
         off: deps.modes.isOff(sessionId),
         bypass: deps.modes.isBypass(sessionId),
+        excluded: modeExcluded(sessionId),
         persisted,
       };
       return ok(result);
@@ -1327,6 +1342,7 @@ export async function handleEndpoint(endpoint: string, payload: Record<string, u
           : (deps.stats.snapshot(latest.agentId, {
               off: deps.modes.isOff(latest.sessionId),
               bypass: deps.modes.isBypass(latest.sessionId),
+              excluded: modeExcluded(latest.sessionId),
             })?.moodLabel ?? '');
       // 近因高亮：会话内最近 recentK 条（与卡片的「刚刚」段同源，不另起一套口径）
       const focusSession = scope === 'session' ? sessionId : (latest?.sessionId ?? entries[entries.length - 1]?.sessionId ?? '');

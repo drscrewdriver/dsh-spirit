@@ -375,7 +375,11 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
           latest,
           session: latest === null
             ? null
-            : (stats.snapshot(latest.agentId, { off: false, bypass: false }) as unknown as Record<string, unknown> | null),
+            : (stats.snapshot(latest.agentId, {
+                off: modes.isOff(latest.sessionId),
+                bypass: modes.isBypass(latest.sessionId),
+                excluded: modes.isExcluded(latest.sessionId),
+              }) as unknown as Record<string, unknown> | null),
         }
       },
       recent: (limit) => store.listRecent(limit).map(toRow),

@@ -84,7 +84,12 @@ export interface SpiritDeps {
   live: () => SpiritLiveSettings;
   store: ExperienceStore;
   watcher: TurnWatcher;
-  modes: { isOff(sessionId: string): boolean; isBypass(sessionId: string): boolean };
+  modes: {
+    isOff(sessionId: string): boolean;
+    isBypass(sessionId: string): boolean;
+    /** 持久排除（可选：旧装配面没有该方法时按"不排除"处理）。 */
+    isExcluded?(sessionId: string): boolean;
+  };
   history: HistoryDeps;
   logger: { info(m: string): void; warn(m: string): void };
   /** 取本会话近因条目（注入 store 依赖以便单测替身）。 */
@@ -518,6 +523,10 @@ export class Spirit {
    * 而 pre-step 取的又是同一会话的信号——键不一致会永远取到空信号。
    */
   observeEvent(sessionId: string, event: Parameters<TurnWatcher['observe']>[1], now: number): void {
+    // 持久排除闸门：该会话原始数据永不进入体验记录（连累加器都不喂）。
+    // 与 off 的区别：off 只是"本会话现在不参与"，切回来会继续；排除是硬阻断，
+    // 且**不结算**已累加的信号——排除期间既不新增也不产出。
+    if (this.deps.modes.isExcluded?.(sessionId) === true) return;
     this.deps.watcher.observe(sessionId, event, now);
     // 一轮结束就是它的体验已经齐了——在这里结算，而不是等下一轮 pre-step。
     if (event.type === 'turn/end') this.flushTurn(sessionId, now);

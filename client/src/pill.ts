@@ -13,7 +13,13 @@ import { copyOf } from './copy.js';
 import { sessionIdOf, type SeatProps } from './env.js';
 import { useHtmlLang } from './use-html-lang.js';
 
-type Mode = 'on' | 'bypass' | 'off';
+/**
+ * 四态：on / bypass（只记录不注入）/ off（本会话不参与）/ excluded（持久排除）。
+ *
+ * excluded 与 off 的区别就是用户能感知的那一句：off 是"现在不参与，切回来照常"，
+ * excluded 是"这个会话的原始数据永远不进体验记录与蒸馏"（长觉/补蒸都跳过）。
+ */
+type Mode = 'on' | 'bypass' | 'off' | 'excluded';
 
 const rowStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6 };
 const pillStyle: CSSProperties = {
@@ -65,7 +71,17 @@ export function SpiritPill(props: { rpc?: RpcFn } & SeatProps) {
       .then((result) => {
         if (token !== seqRef.current) return;
         setError(null);
-        setMode(result.ok ? (result.value.off ? 'off' : result.value.bypass ? 'bypass' : 'on') : 'on');
+        setMode(
+          result.ok
+            ? result.value.excluded
+              ? 'excluded'
+              : result.value.off
+                ? 'off'
+                : result.value.bypass
+                  ? 'bypass'
+                  : 'on'
+            : 'on',
+        );
       })
       .catch(() => {
         if (token !== seqRef.current) return;
@@ -88,7 +104,13 @@ export function SpiritPill(props: { rpc?: RpcFn } & SeatProps) {
     // 乐观更新 + 失败回滚：点了没反应比闪一下再回来更让人以为坏了
     setMode(target);
     setOpen(false);
-    rpc('session-mode', { sessionId, off: target === 'off', bypass: target === 'bypass' })
+    rpc('session-mode', {
+      sessionId,
+      // 四态互斥落到两个正交字段上：excluded 独立，off/bypass 归档位
+      off: target === 'off',
+      bypass: target === 'bypass',
+      excluded: target === 'excluded',
+    })
       .then((result) => {
         if (token !== seqRef.current) return;
         if (!result.ok) {
@@ -96,7 +118,15 @@ export function SpiritPill(props: { rpc?: RpcFn } & SeatProps) {
           setError(result.error.message);
           return;
         }
-        setMode(result.value.off ? 'off' : result.value.bypass ? 'bypass' : 'on');
+        setMode(
+          result.value.excluded
+            ? 'excluded'
+            : result.value.off
+              ? 'off'
+              : result.value.bypass
+                ? 'bypass'
+                : 'on',
+        );
         if (!result.value.persisted) setError(copy['panel.degraded']);
       })
       .catch(() => {
@@ -106,7 +136,14 @@ export function SpiritPill(props: { rpc?: RpcFn } & SeatProps) {
       });
   };
 
-  const label = mode === 'off' ? copy['pill.labelOff'] : mode === 'bypass' ? copy['pill.labelBypass'] : copy['pill.labelOn'];
+  const label =
+    mode === 'excluded'
+      ? copy['pill.labelExcluded']
+      : mode === 'off'
+        ? copy['pill.labelOff']
+        : mode === 'bypass'
+          ? copy['pill.labelBypass']
+          : copy['pill.labelOn'];
   return createElement(
     'span',
     { style: rowStyle },
@@ -132,6 +169,7 @@ export function SpiritPill(props: { rpc?: RpcFn } & SeatProps) {
           ['on', copy['pill.menuOn']],
           ['bypass', copy['pill.menuBypass']],
           ['off', copy['pill.menuOff']],
+          ['excluded', copy['pill.menuExcluded']],
         ] as Array<[Mode, string]>).map(([value, text]) =>
           createElement(
             'button',

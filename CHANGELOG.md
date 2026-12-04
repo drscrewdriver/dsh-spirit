@@ -2,6 +2,16 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.10 (2026-12-04)
+
+**会话排除闸门：第四档 excluded 常驻态，从体验采集源头就不再记这个会话。**
+
+- ModeEntry.excluded + isExcluded() 落 src/store/session-modes.ts；读侧对老数据防御式退化（缺字段即未排除）。
+- src/rpc.ts 会话模式端点透传 excluded；stats / 契约 / 索引快照同步补字段，面板侧与计数不漂移。
+- src/spirit.ts 的 observeEvent 采集入口加排除闸门：excluded 会话不再累加体验事件，省无谓内存；deps 类型同步扩展。
+- 面板下拉第四项持久排除：client/src/copy.ts 补中英键，client/src/pill.ts 四态 on / bypass / off / excluded。
+- 门禁：typecheck 干净、vitest 全绿（994）、dist 产物含 isExcluded。
+
 ## 0.13.7 (2026-11-28)
 
 **人格区放出闸：与回忆卡共用同一套闸门（修 103 个 off 会话里 97 个仍带人格块的事故）。**

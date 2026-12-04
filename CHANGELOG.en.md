@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.13.10 (2026-12-04)
+
+**Session exclusion gate: a fourth persistent excluded mode stops the session at the experience-capture source.**
+
+- ModeEntry.excluded + isExcluded() in src/store/session-modes.ts; readers degrade defensively on old data (missing field means not excluded).
+- src/rpc.ts session-mode endpoints pass excluded through; stats / contract / index snapshots carry the field so panel and wallet views stay in sync.
+- src/spirit.ts observeEvent gains the exclusion gate: excluded sessions no longer accumulate experience events (no wasted memory); deps types extended accordingly.
+- Fourth dropdown item for persistent exclusion: copy keys added in client/src/copy.ts, four-state pill (on / bypass / off / excluded) in client/src/pill.ts.
+- Gates: typecheck clean, vitest green (994), isExcluded present in dist.
+
 ## 0.13.2 (2026-11-26)
 
 **Settings-save fix + settings panel CSS brought in line with sister repos.**
