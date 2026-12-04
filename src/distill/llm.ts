@@ -39,6 +39,8 @@ export interface LlmRuntimeLike {
     maxTokens?: number;
     reasoningEffort?: string;
     signal?: AbortSignal;
+    /** 会话身份（宿主 GenerateOptions.sessionId 对齐；brand 类型由调用方用 as never 断言穿透）。 */
+    sessionId?: string;
   }): AsyncIterable<Record<string, unknown>>;
   /** 供应商目录（本地快照，不触网）；老宿主/缺席 ⇒ undefined，面板据此降级为手不列。 */
   listProviders?(): Array<{ id: string; name: string }>;
@@ -59,6 +61,8 @@ export interface DistillCallOptions {
   maxTokens: number;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** 蒸馏调用归属的会话 id（可选；透传给宿主 stream，便于回放游标按会话隔离）。 */
+  sessionId?: string;
 }
 
 export interface DistillCallResult {
@@ -119,6 +123,7 @@ export function createLlmChannel(deps: LlmChannelDeps): LlmChannel {
           temperature: 0.2,
           maxTokens: opts.maxTokens,
           ...(opts.reasoningEffort !== undefined && opts.reasoningEffort !== '' ? { reasoningEffort: opts.reasoningEffort } : {}),
+          ...(opts.sessionId ? { sessionId: opts.sessionId as never } : {}),
           signal: controller.signal,
         });
         for await (const chunk of stream) {

@@ -299,6 +299,7 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     edges,
     channel: () => llmChannel,
     defaultModel: distillDefaultModel,
+    sessionId: () => stats.latest()?.sessionId ?? '',
     cfg: eff,
     logger,
     // 事务轨混喂（Phase 4）：card_line 当归纳背景。惰性闭包——构造时 txnStore 尚未建（下一行），

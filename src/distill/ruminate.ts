@@ -60,6 +60,8 @@ export interface RuminateDeps {
   channel: () => LlmChannel | undefined;
   /** 宿主默认模型（agentDefaultModel 宽容读结果）；distill.provider/model 留空时的唯一合法来源，拿不到 ⇒ fail-closed 拒蒸。 */
   defaultModel?: () => DistillRoute | undefined;
+  /** 当前会话 id（可选）：下传蒸馏调用，宿主回放游标按会话隔离；空串/缺席 ⇒ 不带。 */
+  sessionId?: () => string;
   /**
    * 事务轨原料读面（Phase 4 混喂）：返回近期事务 `card_line` 当归纳的上下文。
    * 省略 / 关轨 ⇒ 返回空数组，长觉照旧只吃体验条目。这些行只进 prompt 当背景，
@@ -197,6 +199,7 @@ export class RuminateRunner {
     this.lastRunAt = now;
     this.cancelRequested = false;
     const runId = `sl-${now.toString(36)}`;
+    const sessionId = (this.deps.sessionId?.() ?? '').trim();
     this.state = { supported: true, running: true, phase: 'collecting', detail: '攒这次的记忆', cancelRequested: false, startedAt: now, finishedAt: 0, error: '', lastReport: this.state.lastReport };
     try {
       // ① 攒批：水位之后的在场条目（只读工作记忆——正交性的第一道形状）
@@ -237,6 +240,7 @@ export class RuminateRunner {
         user: buildInductionUser(batchEntries, knownTopics, txnContext),
         maxTokens: cfg.distill.maxOutputTokens,
         timeoutMs: cfg.distill.timeoutMs,
+        sessionId: sessionId === '' ? undefined : sessionId,
       });
       const proposal = validateInduction(parseJsonLoose(induction.text), batchIds);
 
@@ -271,6 +275,7 @@ export class RuminateRunner {
           user: buildCollisionUser(collisionPairs),
           maxTokens: 800,
           timeoutMs: cfg.distill.timeoutMs,
+          sessionId: sessionId === '' ? undefined : sessionId,
         });
         const pairIds = new Set([...collisionPairs.map((p) => p.a.id), ...collisionPairs.map((p) => p.b.id)]);
         for (const verdict of validateCollisions(parseJsonLoose(collision.text), pairIds)) {
