@@ -1534,6 +1534,8 @@ export interface SpiritConfig {
     batchMin: number;
     maxInputChars: number;
     maxOutputTokens: number;
+    /** 采样温度：0 = 贪心（默认，蒸馏要可复现的 JSON）；0.1~2 = 随机采样。 */
+    temperature: number;
     timeoutMs: number;
     vector: {
       enabled: boolean;
@@ -1615,6 +1617,8 @@ export interface SpiritLiveSettings {
   dreamEnabled: boolean;
   /** 长觉开关热更（v0.3.5 扁平键：嵌套 volatile 会被宿主拒）。关 ⇒ 定时器空转、sleep-run 拒并指路。 */
   distillEnabled: boolean;
+  /** 蒸馏采样温度热更：-1 = 跟随部署面 `distill.temperature`（默认 0）；0~2 = 覆盖。 */
+  distillTemperature: number;
   /** 本体层热更开关（v0.5）：默认开；关 ⇒ 本体采集/抽取全停（零落库），面板「本体」开关即此键。 */
   ontologyEnabled: boolean;
 }
@@ -1686,6 +1690,9 @@ export const SPIRIT_DEFAULTS: SpiritConfig = {
     batchMin: 12,
     maxInputChars: 4_000,
     maxOutputTokens: 2_000,
+    // 蒸馏采样温度：0 = 贪心。蒸馏是结构化归纳（要可解析 JSON），可复现性优先；
+    // 旧实现硬编码 0.2，在退化端点上会输出重复坍缩文本，JSON 必解析失败。
+    temperature: 0,
     timeoutMs: 30_000,
     vector: { enabled: false, baseUrl: '', apiKey: '', model: '', dimensions: 0 },
   },
@@ -1729,6 +1736,11 @@ export const SPIRIT_DEFAULTS: SpiritConfig = {
     // 长觉热更开关缺省跟随部署面：没在 config.distill.enabled 显式 opt-in 前，eff = false && true 仍关（灰度不变）；
     // 一旦部署面开了，面板“自动长觉”就是真正的控制线（可拨关），不再被一个面板看不见的默认 false 悄悄堵死。
     distillEnabled: true,
+    /**
+     * 蒸馏采样温度热更（-1 = 跟随部署面 `distill.temperature`，默认 0）。
+     * 哨兵用 -1 而非 0：0 是合法的贪心温度，拿它当"未设置"就再也表达不出"我要 0"。
+     */
+    distillTemperature: -1,
     // 本体层热更开关（v0.5）：默认开，面板可见可拨；eff = ontology.enabled(静态) ∧ 本键。
     ontologyEnabled: true,
   },
@@ -1771,6 +1783,8 @@ export const SPIRIT_RANGES: Record<string, readonly [number, number]> = {
   'distill.batchMin': [4, 48],
   'distill.maxInputChars': [800, 32_000],
   'distill.maxOutputTokens': [256, 8_000],
+  // 温度是唯一允许小数的配置键（num() 用 min/max 而非整数校验）
+  'distill.temperature': [0, 2],
   'distill.timeoutMs': [2_000, 120_000],
   'distill.vector.dimensions': [0, 4096],
   'txn.batchMin': [1, 24],
@@ -2012,7 +2026,7 @@ export interface SpiritChronicleResult {
 }
 
 /** 插件版本（与 package.json / dsh.plugin.json 同串，由门禁核对）。 */
-export const SPIRIT_VERSION = '0.13.11';
+export const SPIRIT_VERSION = '0.13.13';
 
 
 

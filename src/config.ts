@@ -79,6 +79,7 @@ function liveSettingsSchema(): VolatileRef<SpiritLiveSettings> {
     feedbackEnabled: bool(d.feedbackEnabled),
     dreamEnabled: bool(d.dreamEnabled),
     distillEnabled: bool(d.distillEnabled),
+    distillTemperature: Schema.number().min(-1).max(2).default(d.distillTemperature),
     ontologyEnabled: bool(d.ontologyEnabled),
   });
   const maybe = node as unknown as { volatile?: () => unknown };
@@ -167,6 +168,7 @@ export const spiritSchema: ConfigSchema = Schema.object({
     batchMin: num('distill.batchMin', SPIRIT_DEFAULTS.distill.batchMin),
     maxInputChars: num('distill.maxInputChars', SPIRIT_DEFAULTS.distill.maxInputChars),
     maxOutputTokens: num('distill.maxOutputTokens', SPIRIT_DEFAULTS.distill.maxOutputTokens),
+    temperature: num('distill.temperature', SPIRIT_DEFAULTS.distill.temperature),
     timeoutMs: num('distill.timeoutMs', SPIRIT_DEFAULTS.distill.timeoutMs),
     // 向量能力位（缺省关）；apiKey 属机密：不回读明文、不落日志、不进导出（G24）
     vector: Schema.object({
@@ -250,6 +252,7 @@ export const SCHEMA_FIELD_KEYS: readonly string[] = [
   'distill.batchMin',
   'distill.maxInputChars',
   'distill.maxOutputTokens',
+  'distill.temperature',
   'distill.timeoutMs',
   'distill.vector.enabled',
   'distill.vector.baseUrl',
@@ -288,6 +291,7 @@ export const SCHEMA_FIELD_KEYS: readonly string[] = [
   'live.feedbackEnabled',
   'live.dreamEnabled',
   'live.distillEnabled',
+  'live.distillTemperature',
   'live.ontologyEnabled',
 ];
 
@@ -354,6 +358,11 @@ export function resolveLive(raw: unknown): SpiritLiveSettings {
     feedbackEnabled: flag('feedbackEnabled', d.feedbackEnabled),
     dreamEnabled: flag('dreamEnabled', d.dreamEnabled),
     distillEnabled: flag('distillEnabled', d.distillEnabled),
+    // 温度是唯一允许小数的 live 键：不走 int()（Math.floor 会把 0.3 压成 0）
+    distillTemperature:
+      typeof value.distillTemperature === 'number' && Number.isFinite(value.distillTemperature as number)
+        ? Math.min(2, Math.max(-1, value.distillTemperature as number))
+        : d.distillTemperature,
     ontologyEnabled: flag('ontologyEnabled', d.ontologyEnabled),
   };
 }
@@ -444,7 +453,14 @@ export function effectiveCfg(cfg: SpiritConfig, live?: SpiritLiveSettings): Spir
     // 做梦双闸：部署面总闸与 volatile 热更闸取与（照 ledger/bias 先例；关任一 ⇒ 定时器与手动都拒）
     dream: { ...cfg.dream, enabled: cfg.dream.enabled && live.dreamEnabled },
     // 长觉双闸同理：live.distillEnabled 关 ⇒ sleep-run 拒、定时器空转
-    distill: { ...cfg.distill, enabled: cfg.distill.enabled && live.distillEnabled },
+    // 温度：live 的 -1 = 跟随部署面，>=0 才覆盖（判据必须 >= 0，0 是合法的贪心温度）
+    distill: {
+      ...cfg.distill,
+      enabled: cfg.distill.enabled && live.distillEnabled,
+      ...(typeof live.distillTemperature === 'number' && live.distillTemperature >= 0
+        ? { temperature: live.distillTemperature }
+        : {}),
+    },
     // 本体层双闸（v0.5）：静态总闸 ∧ live 热更闸；关任一 ⇒ 采集/抽取全停（零落库）
     ontology: { ...cfg.ontology, enabled: cfg.ontology.enabled && live.ontologyEnabled },
     live,

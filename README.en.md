@@ -140,6 +140,12 @@ Hot reload: the `live.*` node is marked `.volatile()`, so editing `cordis.patch.
 without a restart; per-session switches live on the input-bar pill. (The 0.2.0-rc.2 web shell does
 not render an automatic volatile form, so those keys are not on the settings page.)
 
+### Sampling split: temperature belongs to this plugin, top_p / top_k / min_p to the transport
+
+Rumination (distillation) only owns **temperature**: the static `distill.temperature` (default `0` = greedy, so structured induction stays reproducible) plus the runtime override `live.distillTemperature` (`-1` = follow; the settings surface is generated from the volatile schema and applies without a restart).
+
+`top_p` / `top_k` / `min_p` are **not** config of this plugin — the host `GenerateOptions` has no such fields. They take effect in the transport layer (`dsh-llm-openai-completions`, `sampling` table), whose global `llm/stream` listener covers every dispatch including rumination. Measured on a degenerate endpoint, `min_p=0.5` and `top_k=1` rescue collapsed random sampling while `top_k=20` does nothing; tune them in the profile's `sampling` config and keep the plugin as the single source of truth.
+
 ## Known limits (v0.1)
 
 - History recall has a **scan window**: the candidate pool is the most recent 5000 rows. `LIKE '%…%'`

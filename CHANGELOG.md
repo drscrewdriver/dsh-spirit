@@ -2,6 +2,31 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.13 (2026-12-07)
+
+**退化护栏：长觉输出"有内容但坍缩"不再静默交给解析器——先以 temperature 0 降级重试一次，仍退化如实失败。**
+
+- **根因**：0.13.12 只把**空输出**按失败抛错；**有内容但坍缩**（重复文本、满屏换行、截断残片）原样交给 `parseJsonLoose`/`validateInduction`，解析失败即整轮长觉报废，同批消息下轮同样失败（白烧 token）。
+- **判据**（`src/distill/llm.ts`：`describeDegenerate`/`isDegenerate`，纯函数零依赖）：① 非空白字符占比 < 30%（满屏换行）；② 周期 1~8、连续覆盖 ≥24 字符的串联重复（3-gram 连续重复 8 次 = 24 字符，并覆盖 1/2 周期坍缩；重复单元须含字母/数字，`|---|` 表格分隔行不判退化）；③ 有效字符 < 8 且**不是合法 JSON**（`{}`/`[]` 放行）。判据样本与 dsh-prime-memory 的 `tests/llm-degenerate.test.ts` 逐条对齐（两仓各自实现，不抽公共包）。
+- **降级链**：`createLlmChannel.complete` 首轮命中 → 以 `temperature: 0` **重发一次**；仍退化抛 `DegenerateOutputError`（错误文本带判据数值）。首轮已是 0 时无采样可换，直接抛错。渠道实现抽出 `runOnce`，重试复用全额超时/取消语义。覆盖长觉归纳与碰撞裁决、事务采集、本体抽取四个调用点（都走同一 `complete`）。
+- **可观测**：首轮退化、重试成功（措辞「退化重试后成功」）、无采样可换三条路径都写 `[spirit]` 审计日志。
+- **断言**（`tests/llm-degenerate.test.ts`，14 例）：判据 10 例（与 prime 同组样本 + 最短合法 JSON 不误伤 + Markdown 表格分隔行不误伤 + detail 数值可读）+ 通道层 4 例（首轮退化重试成功、两轮退化抛错带数值、首轮已是 0 不重发、归纳与碰撞裁决两处调用点各自独立触发一次降级重试）。
+- **红绿自证**：注掉 `complete` 的 `describeDegenerate` 分支 → 5 红；恢复 → 全绿。0.13.12 的温度红绿自证照旧通过（硬编码 `temperature: 0.2` → 3 红）。
+- **门禁**：`npm run typecheck` 三配置 0 错；`npx vitest run` 104 文件 / 1019 用例全绿；`gates.test.ts` 的 `toFixed` 语义诚实闸通过（判据详情改用 `Math.round`，不引入浮点展示）。
+- **版本同串**：`package.json` / `dsh.plugin.json` / `SPIRIT_VERSION`（`src/contract.ts`）/ CHANGELOG 四处一致，`contract-keys` 门禁绿。
+- **兼容性**：`engines.dsh` 区间不变；配置键、RPC 契约、面板形状逐字不变。
+
+## 0.13.12 (2026-12-07)
+
+**蒸馏采样温度从硬编码 0.2 改为配置项 `distill.temperature`（默认 0），并做成可热更的设置项。**
+
+- **根因**：`src/distill/llm.ts` 里 `temperature: 0.2` 是写死的，用户无法调整。长觉是结构化归纳（归纳与碰撞裁决都要可解析 JSON），在 NVFP4 + 投机解码的本地端点上温度 > 0 会输出重复坍缩文本、JSON 解析必失败，整轮长觉白烧 token。
+- **静态默认**：`distill.temperature = 0`（贪心）。新增 `SPIRIT_RANGES['distill.temperature'] = [0, 2]`，`SPIRIT_DEFAULTS.distill.temperature = 0`，`SCHEMA_FIELD_KEYS` 补键。
+- **新 live 键** `distillTemperature`（`-1` = 跟随部署面 `distill.temperature`，`0~2` = 覆盖）。哨兵用 `-1` 而非 `0`：`0` 是合法的贪心温度。`resolveLive` 里**不走 `int()`**（`Math.floor` 会把 0.3 压成 0），改走 `Math.min(2, Math.max(-1, …))`；`effectiveCfg` 注入判据 `>= 0`。
+- **通道层**：`DistillCallOptions` 新增可选 `temperature`；`createLlmChannel` 用 `opts.temperature === undefined ? {} : { temperature }` 展开——`undefined` 就不发该字段（显式发 `undefined` 会被某些网关判成 `null` 而 400），`0` 会真的进请求体。`ruminate.ts` 两处调用点（归纳 / 碰撞裁决）都传 `cfg.distill.temperature`。
+- **断言**（`tests/distill-temperature.test.ts`，11 例）：静态默认 0、live `-1`/`0`/`0.3` 读回、越界钳位、`effectiveCfg` 在 `live=0` 时注入 0，以及通道层三条——`0` 真的出现在 stream 参数里、`0.3` 原样、未给时字段**不存在**。红绿自证：把通道改回硬编码 `temperature: 0.2` → 3 红；恢复 → 全绿。
+- **门禁**：`typecheck` 三配置 0 错；`npx vitest run` 103 文件通过，1005 用例通过。
+
 ## 0.13.10 (2026-12-04)
 
 **会话排除闸门：第四档 excluded 常驻态，从体验采集源头就不再记这个会话。**

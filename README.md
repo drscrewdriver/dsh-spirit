@@ -187,6 +187,12 @@ npm run ab -- --home "$DSH_HOME" --json   # 机读
 淡出三键（`live.fadeEnabled`/`fadeHalfLifeMs`/`feedbackEnabled`）另走面板「淡出设置」行与 `settings-get/set` RPC（写 volatile ref；不可热更时面板如实标“需重启”）。
 （0.2.0-rc.2 的 web 壳子不渲染 volatile 自动表单，所以这些键不在设置页上；面板的 `settings-*` RPC 腿不受此限。）
 
+### 采样分工：温度归本插件，top_p / top_k / min_p 归传输层
+
+长觉（蒸馏）只影响**温度**：静态 `distill.temperature`（默认 `0` = 贪心，结构化归纳要可复现）+ 运行时覆盖 `live.distillTemperature`（`-1` = 跟随，设置面由 volatile schema 自动成表、改值热生效）。
+
+`top_p` / `top_k` / `min_p` **不在本插件配置里**——宿主 `GenerateOptions` 没有这三个字段，真正生效的位置是传输层 `dsh-llm-openai-completions` 的 `sampling` 表（它的 `llm/stream` 监听器全局接管，覆盖包括长觉在内的所有派发）。实测在退化端点上 `min_p=0.5` 与 `top_k=1` 能救回随机采样的坍缩输出，`top_k=20` 无效；调它们请改 profile 的 `sampling` 配置，插件侧保持单一真相。
+
 ## 遗忘怎么调：观察—pin—对照—定向—灰度（v0.2 淡出/未竟/条件化的调参 SOP）
 
 > **v19 台阶 0-7-30**：尺度从“连续半衰期”改成**三段台阶**——`Δt < fadeHotDays`（缺省 7 天）

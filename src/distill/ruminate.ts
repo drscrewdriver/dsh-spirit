@@ -239,6 +239,7 @@ export class RuminateRunner {
         system: INDUCTION_PROMPT_SYSTEM,
         user: buildInductionUser(batchEntries, knownTopics, txnContext),
         maxTokens: cfg.distill.maxOutputTokens,
+        temperature: cfg.distill.temperature,
         timeoutMs: cfg.distill.timeoutMs,
         sessionId: sessionId === '' ? undefined : sessionId,
       });
@@ -274,6 +275,7 @@ export class RuminateRunner {
           system: COLLISION_PROMPT_SYSTEM,
           user: buildCollisionUser(collisionPairs),
           maxTokens: 800,
+          temperature: cfg.distill.temperature,
           timeoutMs: cfg.distill.timeoutMs,
           sessionId: sessionId === '' ? undefined : sessionId,
         });
