@@ -29,7 +29,7 @@
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/build-client.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src client/src tests scripts",
-    "test": "vitest run",
+    "test": "vitest run && node scripts/check-bdd-anchors.mjs",
     "compat": "node scripts/compat-precheck.mjs",
     "smoke": "node scripts/smoke.mjs",
     "echo-gate": "node scripts/echo-gate.mjs",
@@ -37,7 +37,10 @@
     "prepack": "npm run build",
     "ab": "node scripts/ab-report.mjs",
     "check:version": "node scripts/star-version.mjs --check",
-    "prebuild": "node scripts/star-version.mjs"
+    "prebuild": "node scripts/star-version.mjs",
+    "bdd:gen": "node scripts/gen-bdd-shadow.mjs --write",
+    "bdd:check": "node scripts/gen-bdd-shadow.mjs --check",
+    "test:shadow": "node scripts/test-shadow.mjs --check"
   },
   "files": [
     "dist",
@@ -49,7 +52,8 @@
     "CHANGELOG.en.md",
     "cordis.patch.yml",
     "dsh.plugin.json",
-    "locale"
+    "locale",
+    "bdd"
   ],
   "license": "MIT",
   "repository": {
