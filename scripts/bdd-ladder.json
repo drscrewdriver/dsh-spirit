@@ -1469,6 +1469,7 @@
   ],
   "versionMentions": [
     "CHANGELOG.en.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "src/contract.ts"
   ]
 }
