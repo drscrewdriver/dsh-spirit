@@ -1,6 +1,6 @@
 # @bdd-source: src/search/detail-exp.ts
 # @bdd-anchor: loadExperienceDetail
-# @bdd-hash: 8223e7074504
+# @bdd-hash: 2a41a4bbd5e8
 
 Feature: search/detail-exp
   作为本仓维护者

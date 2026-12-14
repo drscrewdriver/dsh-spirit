@@ -3,7 +3,7 @@
 # @bdd-anchor: ensureSearchIndex
 # @bdd-anchor: rebuildSearchIndex
 # @bdd-anchor: describeSearchIndex
-# @bdd-hash: 908dcb246ea8
+# @bdd-hash: a7313d82c265
 
 Feature: search/index
   作为本仓维护者

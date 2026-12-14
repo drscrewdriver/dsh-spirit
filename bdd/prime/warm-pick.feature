@@ -5,7 +5,7 @@
 # @bdd-anchor: WARM_LOOKBACK_CACHE_MS
 # @bdd-anchor: WARM_COOLDOWN_MS
 # @bdd-anchor: WARM_SIM_THRESHOLD
-# @bdd-hash: bc6ff790179b
+# @bdd-hash: 003fdf25f193
 
 Feature: prime/warm-pick
   作为本仓维护者

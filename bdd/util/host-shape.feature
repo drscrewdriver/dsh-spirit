@@ -5,7 +5,7 @@
 # @bdd-anchor: ownerSessionIdOfAgent
 # @bdd-anchor: isSubagentAgent
 # @bdd-anchor: readSurfaceNodes
-# @bdd-hash: 361f4897aa70
+# @bdd-hash: 44c4fe78eb45
 
 Feature: util/host-shape
   作为本仓维护者

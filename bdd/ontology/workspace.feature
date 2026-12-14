@@ -1,7 +1,7 @@
 # @bdd-source: src/ontology/workspace.ts
 # @bdd-anchor: WORKSPACE_GLOBAL
 # @bdd-anchor: resolveWorkspaceId
-# @bdd-hash: 90743d0b898f
+# @bdd-hash: 2f37c79623d1
 
 Feature: ontology/workspace
   作为本仓维护者

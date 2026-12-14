@@ -2,7 +2,7 @@
 # @bdd-anchor: L1IngestDeps
 # @bdd-anchor: L1IngestResult
 # @bdd-anchor: ingestL1
-# @bdd-hash: 17616fe4bd63
+# @bdd-hash: 7597464f3f85
 
 Feature: prime/l1-ingest
   作为本仓维护者

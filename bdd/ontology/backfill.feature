@@ -5,7 +5,7 @@
 # @bdd-anchor: BackfillResult
 # @bdd-anchor: rowsToSignals
 # @bdd-anchor: BackfillRunner
-# @bdd-hash: 9cba6e31004d
+# @bdd-hash: 3ae66b69615c
 
 Feature: ontology/backfill
   作为本仓维护者

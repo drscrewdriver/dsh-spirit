@@ -3,7 +3,7 @@
 # @bdd-anchor: DEFAULT_PERSONA
 # @bdd-anchor: sanitizePersona
 # @bdd-anchor: validatePersona
-# @bdd-hash: 892176bfd9f9
+# @bdd-hash: cc63eae5481d
 
 Feature: persona/types
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: EchoStepRow
 # @bdd-anchor: EchoStepRef
 # @bdd-anchor: EchoRecallSummary
-# @bdd-hash: b8eeeea7d938
+# @bdd-hash: f7ace62d5dfa
 
 Feature: store/echo-recall
   作为本仓维护者

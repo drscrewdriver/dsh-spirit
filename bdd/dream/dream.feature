@@ -4,7 +4,7 @@
 # @bdd-anchor: DreamReport
 # @bdd-anchor: DreamOutcome
 # @bdd-anchor: DreamRunner
-# @bdd-hash: 1dfd58c5945c
+# @bdd-hash: 48ceff8960dc
 
 Feature: dream/dream
   作为本仓维护者

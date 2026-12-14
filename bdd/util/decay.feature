@@ -1,7 +1,7 @@
 # @bdd-source: src/util/decay.ts
 # @bdd-anchor: decayWeight
 # @bdd-anchor: isStale
-# @bdd-hash: b8df425a355e
+# @bdd-hash: ddccce4cc0fd
 
 Feature: util/decay
   作为本仓维护者

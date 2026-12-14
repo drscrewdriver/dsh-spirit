@@ -2,7 +2,7 @@
 # @bdd-anchor: selectRecentDigests
 # @bdd-anchor: RecentLine
 # @bdd-anchor: recentLines
-# @bdd-hash: 206f57460415
+# @bdd-hash: cf146d4a2ef4
 
 Feature: prime/recent
   作为本仓维护者

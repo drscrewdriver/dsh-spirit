@@ -4,7 +4,7 @@
 # @bdd-anchor: SchemaVersionError
 # @bdd-anchor: openSpiritDb
 # @bdd-anchor: readStoredVersion
-# @bdd-hash: 695ab522b43b
+# @bdd-hash: 692eb20d7212
 
 Feature: db/open
   作为本仓维护者

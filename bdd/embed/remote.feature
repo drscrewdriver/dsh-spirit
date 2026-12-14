@@ -5,7 +5,7 @@
 # @bdd-anchor: EmbedRemoteDeps
 # @bdd-anchor: RemoteEmbedding
 # @bdd-anchor: normalize
-# @bdd-hash: 61a3b49fd921
+# @bdd-hash: ee7b7a458e70
 
 Feature: embed/remote
   作为本仓维护者

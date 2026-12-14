@@ -3,7 +3,7 @@
 # @bdd-anchor: ScoreCtx
 # @bdd-anchor: ruleScore
 # @bdd-anchor: pickBest
-# @bdd-hash: d2a86281a30e
+# @bdd-hash: ac3faf502282
 
 Feature: recall/txn-score
   作为本仓维护者

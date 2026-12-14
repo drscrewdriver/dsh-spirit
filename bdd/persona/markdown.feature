@@ -2,7 +2,7 @@
 # @bdd-anchor: renderPersonaMarkdown
 # @bdd-anchor: ParsePersonaMarkdownResult
 # @bdd-anchor: parsePersonaMarkdown
-# @bdd-hash: fbc4f3d31798
+# @bdd-hash: 0ffb120e283e
 
 Feature: persona/markdown
   作为本仓维护者

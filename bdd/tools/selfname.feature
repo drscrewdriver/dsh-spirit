@@ -1,7 +1,7 @@
 # @bdd-source: src/tools/selfname.ts
 # @bdd-anchor: mergeSelfNames
 # @bdd-anchor: registerSelfNameTool
-# @bdd-hash: ea00d498a081
+# @bdd-hash: 767ab2d36f67
 
 Feature: tools/selfname
   作为本仓维护者

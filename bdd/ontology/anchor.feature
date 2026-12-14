@@ -3,7 +3,7 @@
 # @bdd-anchor: AnchorResult
 # @bdd-anchor: ANCHOR_WINDOW_MS
 # @bdd-anchor: anchorFeedback
-# @bdd-hash: dd6e0d5f7ba2
+# @bdd-hash: 3e4b54ce2a1a
 
 Feature: ontology/anchor
   作为本仓维护者

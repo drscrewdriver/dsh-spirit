@@ -5,7 +5,7 @@
 # @bdd-anchor: resolveDrscBaseUrl
 # @bdd-anchor: DrscSessionRow
 # @bdd-anchor: DrscSearchHit
-# @bdd-hash: 83de9134b47f
+# @bdd-hash: c39846cbb2ae
 
 Feature: drsc/client
   作为本仓维护者

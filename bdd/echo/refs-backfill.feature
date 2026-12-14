@@ -2,7 +2,7 @@
 # @bdd-anchor: ECHO_RECORDS_WATERMARK
 # @bdd-anchor: RefsBackfillResult
 # @bdd-anchor: backfillEchoRefs
-# @bdd-hash: 6e6ea2d72837
+# @bdd-hash: ac60be30d5e9
 
 Feature: echo/refs-backfill
   作为本仓维护者

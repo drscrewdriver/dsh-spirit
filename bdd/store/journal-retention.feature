@@ -5,7 +5,7 @@
 # @bdd-anchor: RetentionPlan
 # @bdd-anchor: planRetention
 # @bdd-anchor: EXPORT_DIR_NAME
-# @bdd-hash: d4463a328e24
+# @bdd-hash: 6265fca82626
 
 Feature: store/journal-retention
   作为本仓维护者

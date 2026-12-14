@@ -3,7 +3,7 @@
 # @bdd-anchor: composePersonaText
 # @bdd-anchor: personaTextFits
 # @bdd-anchor: composeOwnerText
-# @bdd-hash: 2048a021e1ab
+# @bdd-hash: 8bd65a01c0d5
 
 Feature: persona/render
   作为本仓维护者

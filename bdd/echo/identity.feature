@@ -5,7 +5,7 @@
 # @bdd-anchor: newRecallId
 # @bdd-anchor: isEchoId
 # @bdd-anchor: isRecallId
-# @bdd-hash: ed0195117cb8
+# @bdd-hash: ce362e9aa133
 
 Feature: echo/identity
   作为本仓维护者

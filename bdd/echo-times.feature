@@ -1,7 +1,7 @@
 # @bdd-source: src/echo-times.ts
 # @bdd-anchor: resolveEntryTimes
 # @bdd-anchor: titleOfEntries
-# @bdd-hash: 498a3dd35430
+# @bdd-hash: d16d0a55b03d
 
 Feature: echo-times
   作为本仓维护者

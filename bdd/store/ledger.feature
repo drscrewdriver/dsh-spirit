@@ -2,7 +2,7 @@
 # @bdd-anchor: LedgerRow
 # @bdd-anchor: LedgerStore
 # @bdd-anchor: ledgerLineText
-# @bdd-hash: da3bdec2e691
+# @bdd-hash: af36251bd33b
 
 Feature: store/ledger
   作为本仓维护者

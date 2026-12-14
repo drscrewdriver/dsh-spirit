@@ -1,7 +1,7 @@
 # @bdd-source: src/hooks/ontology-observe.ts
 # @bdd-anchor: OntologyObserveDeps
 # @bdd-anchor: registerOntologyObserve
-# @bdd-hash: 9ad009703b40
+# @bdd-hash: 8991aa0772bd
 
 Feature: hooks/ontology-observe
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: monthKeyOf
 # @bdd-anchor: writeDigest
 # @bdd-anchor: BuildDigestsResult
-# @bdd-hash: 3834a4116340
+# @bdd-hash: a7a40131c38d
 
 Feature: prime/distill-digest
   作为本仓维护者

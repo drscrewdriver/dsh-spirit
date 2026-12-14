@@ -5,7 +5,7 @@
 # @bdd-anchor: PERSONA_MARKDOWN_FILE
 # @bdd-anchor: PERSONA_HISTORY_MAX
 # @bdd-anchor: PersonaStore
-# @bdd-hash: 10c787f2e15c
+# @bdd-hash: 4f66296ad38f
 
 Feature: persona/store
   作为本仓维护者

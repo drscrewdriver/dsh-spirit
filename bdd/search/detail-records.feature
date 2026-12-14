@@ -1,6 +1,6 @@
 # @bdd-source: src/search/detail-records.ts
 # @bdd-anchor: loadRecordDetail
-# @bdd-hash: 4e116a8c99c4
+# @bdd-hash: c497ff58c824
 
 Feature: search/detail-records
   作为本仓维护者

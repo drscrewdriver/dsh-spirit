@@ -5,7 +5,7 @@
 # @bdd-anchor: SearchKind
 # @bdd-anchor: FtsHit
 # @bdd-anchor: markSearchIndexUnusable
-# @bdd-hash: bbb034fe4a7a
+# @bdd-hash: ad2b574668f3
 
 Feature: search/fts
   作为本仓维护者

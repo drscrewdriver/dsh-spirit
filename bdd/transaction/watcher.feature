@@ -2,7 +2,7 @@
 # @bdd-anchor: TXN_SIGNAL_LIMITS
 # @bdd-anchor: TxnSignals
 # @bdd-anchor: TransactionWatcher
-# @bdd-hash: c2357773c6de
+# @bdd-hash: fc73cc7a5d03
 
 Feature: transaction/watcher
   作为本仓维护者

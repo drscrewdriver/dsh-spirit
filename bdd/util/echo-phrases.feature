@@ -3,7 +3,7 @@
 # @bdd-anchor: SPIRIT_SHORT_LABELS
 # @bdd-anchor: SPIRIT_GIST_SENTENCES
 # @bdd-anchor: containsSpiritPhrase
-# @bdd-hash: 4a4209811368
+# @bdd-hash: 93601701863e
 
 Feature: util/echo-phrases
   作为本仓维护者

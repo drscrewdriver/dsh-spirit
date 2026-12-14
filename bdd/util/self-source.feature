@@ -1,7 +1,7 @@
 # @bdd-source: src/util/self-source.ts
 # @bdd-anchor: isOwnExperienceSource
 # @bdd-anchor: isOwnExperienceFromEvent
-# @bdd-hash: 4b9fd009772d
+# @bdd-hash: daed5a7ee590
 
 Feature: util/self-source
   作为本仓维护者

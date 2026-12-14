@@ -5,7 +5,7 @@
 # @bdd-anchor: recentLines
 # @bdd-anchor: recentForms
 # @bdd-anchor: RecallReject
-# @bdd-hash: aec119b1d921
+# @bdd-hash: a109f432ec72
 
 Feature: recall/recent
   作为本仓维护者

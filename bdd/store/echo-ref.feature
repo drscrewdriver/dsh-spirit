@@ -3,7 +3,7 @@
 # @bdd-anchor: EchoRefRow
 # @bdd-anchor: EchoToneRow
 # @bdd-anchor: EchoRefStore
-# @bdd-hash: d7ef8ef9ce63
+# @bdd-hash: 5191839705a5
 
 Feature: store/echo-ref
   作为本仓维护者

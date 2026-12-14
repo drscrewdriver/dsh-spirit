@@ -2,7 +2,7 @@
 # @bdd-anchor: byteLen
 # @bdd-anchor: escapeFrame
 # @bdd-anchor: truncateToLine
-# @bdd-hash: 8047942087af
+# @bdd-hash: 6a0756d775d1
 
 Feature: util/text
   作为本仓维护者

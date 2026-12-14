@@ -5,7 +5,7 @@
 # @bdd-anchor: V16_ECHO_IDENTITY_STATEMENTS
 # @bdd-anchor: V17_DIGEST_STATEMENTS
 # @bdd-anchor: V18_DIGEST_STATEMENTS
-# @bdd-hash: f11ad076fd21
+# @bdd-hash: 7ad850d2f7dd
 
 Feature: db/schema
   作为本仓维护者

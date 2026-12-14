@@ -3,7 +3,7 @@
 # @bdd-anchor: GoalStatus
 # @bdd-anchor: ModelMemoryStore
 # @bdd-anchor: GoalStore
-# @bdd-hash: 324c90c12972
+# @bdd-hash: 0d062908fc5a
 
 Feature: memory/store
   作为本仓维护者

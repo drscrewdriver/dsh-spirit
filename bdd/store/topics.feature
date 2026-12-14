@@ -4,7 +4,7 @@
 # @bdd-anchor: TOPIC_GENERAL
 # @bdd-anchor: TopicRow
 # @bdd-anchor: TopicStore
-# @bdd-hash: 3f5baa6c2a6e
+# @bdd-hash: 05e8acf649ef
 
 Feature: store/topics
   作为本仓维护者

@@ -3,7 +3,7 @@
 # @bdd-anchor: inject
 # @bdd-anchor: Config
 # @bdd-anchor: apply
-# @bdd-hash: ed69a5b799ed
+# @bdd-hash: 80b6a741c7ac
 
 Feature: index
   作为本仓维护者

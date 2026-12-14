@@ -4,7 +4,7 @@
 # @bdd-anchor: Gate
 # @bdd-anchor: SpiritDeps
 # @bdd-anchor: Spirit
-# @bdd-hash: bd52770a7795
+# @bdd-hash: c6a65c73472f
 
 Feature: spirit
   作为本仓维护者

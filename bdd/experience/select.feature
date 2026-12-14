@@ -5,7 +5,7 @@
 # @bdd-anchor: pickReaction
 # @bdd-anchor: wantsDetail
 # @bdd-anchor: COVERED_TRIGGERS
-# @bdd-hash: 1090648b0d44
+# @bdd-hash: f281e5938aad
 
 Feature: experience/select
   作为本仓维护者

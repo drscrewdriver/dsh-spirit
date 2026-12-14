@@ -2,7 +2,7 @@
 # @bdd-anchor: SEMANTIC_BANNED_FIELDS
 # @bdd-anchor: SemanticPack
 # @bdd-anchor: isSemanticAllowed
-# @bdd-hash: 6211349c62b5
+# @bdd-hash: bbf58eb93580
 
 Feature: transaction/gate
   作为本仓维护者

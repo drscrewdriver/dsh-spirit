@@ -1,7 +1,7 @@
 # @bdd-source: src/search/experience-search.ts
 # @bdd-anchor: ExperienceSearchHit
 # @bdd-anchor: searchExperiences
-# @bdd-hash: ee28aa32a3b2
+# @bdd-hash: 8744bbbeb44b
 
 Feature: search/experience-search
   作为本仓维护者

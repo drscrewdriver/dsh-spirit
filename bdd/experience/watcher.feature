@@ -3,7 +3,7 @@
 # @bdd-anchor: WatcherConfig
 # @bdd-anchor: OpenLoops
 # @bdd-anchor: TurnWatcher
-# @bdd-hash: a1bf6de8e1f4
+# @bdd-hash: d90dd2292d06
 
 Feature: experience/watcher
   作为本仓维护者

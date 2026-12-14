@@ -5,7 +5,7 @@
 # @bdd-anchor: ToCandidateOptions
 # @bdd-anchor: rowToCandidate
 # @bdd-anchor: hitToCandidate
-# @bdd-hash: 2e299fe7299e
+# @bdd-hash: a184bdea7f64
 
 Feature: drsc/segments
   作为本仓维护者

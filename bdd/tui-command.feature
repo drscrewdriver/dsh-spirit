@@ -5,7 +5,7 @@
 # @bdd-anchor: SpiritStatus
 # @bdd-anchor: SpiritEntityRow
 # @bdd-anchor: SpiritTxnRow
-# @bdd-hash: ad9107e885cd
+# @bdd-hash: caac7fa5a023
 
 Feature: tui-command
   作为本仓维护者

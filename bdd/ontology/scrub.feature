@@ -2,7 +2,7 @@
 # @bdd-anchor: SECRET_PATTERNS
 # @bdd-anchor: containsSecret
 # @bdd-anchor: dropIfSecret
-# @bdd-hash: e8045c905669
+# @bdd-hash: d5b5f572d34d
 
 Feature: ontology/scrub
   作为本仓维护者

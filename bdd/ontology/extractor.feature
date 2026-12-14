@@ -5,7 +5,7 @@
 # @bdd-anchor: OntologyExtractReport
 # @bdd-anchor: OntologyExtractStatus
 # @bdd-anchor: OntologyExtractorDeps
-# @bdd-hash: 5f7416b8abe3
+# @bdd-hash: 0296a89fde5b
 
 Feature: ontology/extractor
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: PrimePersonNode
 # @bdd-anchor: PrimeClientOptions
 # @bdd-anchor: PrimeClient
-# @bdd-hash: 693e7d7a1e3b
+# @bdd-hash: c53f725c9dc4
 
 Feature: prime/client
   作为本仓维护者

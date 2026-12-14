@@ -5,7 +5,7 @@
 # @bdd-anchor: TxnProposalRow
 # @bdd-anchor: TXN_SUMMARY_SYSTEM
 # @bdd-anchor: buildTxnUser
-# @bdd-hash: 3b1d158142c9
+# @bdd-hash: 559e0f9b7e76
 
 Feature: transaction/prompts
   作为本仓维护者

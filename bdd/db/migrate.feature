@@ -3,7 +3,7 @@
 # @bdd-anchor: MIGRATIONS
 # @bdd-anchor: planMigration
 # @bdd-anchor: runMigration
-# @bdd-hash: bb2b94d8ed59
+# @bdd-hash: 0962aa41947e
 
 Feature: db/migrate
   作为本仓维护者

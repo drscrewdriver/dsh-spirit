@@ -5,7 +5,7 @@
 # @bdd-anchor: WARMTH_HALF_LIFE_LEARNED_MS
 # @bdd-anchor: WARMTH_HALF_LIFE_BOND_MS
 # @bdd-anchor: WARMTH_HALF_LIFE_MAX_FACTOR
-# @bdd-hash: 14897fc4aac6
+# @bdd-hash: c6decb0a0fc1
 
 Feature: prime/l1-warmth
   作为本仓维护者

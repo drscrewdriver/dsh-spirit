@@ -1,7 +1,7 @@
 # @bdd-source: src/hooks/txn-observe.ts
 # @bdd-anchor: TxnObserveDeps
 # @bdd-anchor: registerTxnObserve
-# @bdd-hash: 60345b3fb728
+# @bdd-hash: d316a6fa643c
 
 Feature: hooks/txn-observe
   作为本仓维护者

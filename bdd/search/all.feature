@@ -1,6 +1,6 @@
 # @bdd-source: src/search/all.ts
 # @bdd-anchor: searchAll
-# @bdd-hash: cec9ba7cd15f
+# @bdd-hash: a3bbbb7a628b
 
 Feature: search/all
   作为本仓维护者

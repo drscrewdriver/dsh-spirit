@@ -2,7 +2,7 @@
 # @bdd-anchor: ToneOptions
 # @bdd-anchor: MIN_TONE_ENTRIES
 # @bdd-anchor: previousTone
-# @bdd-hash: 12f2cdc84dda
+# @bdd-hash: 0ff7118060c3
 
 Feature: experience/cross-session
   作为本仓维护者

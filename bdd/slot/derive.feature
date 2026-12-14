@@ -3,7 +3,7 @@
 # @bdd-anchor: deriveMood
 # @bdd-anchor: moodChanged
 # @bdd-anchor: withRevisionBump
-# @bdd-hash: 3f23e067677d
+# @bdd-hash: 7eb1bbda262e
 
 Feature: slot/derive
   作为本仓维护者

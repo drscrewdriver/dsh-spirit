@@ -5,7 +5,7 @@
 # @bdd-anchor: LOCK_STALE_MS
 # @bdd-anchor: writeFileAtomic
 # @bdd-anchor: writeJsonAtomic
-# @bdd-hash: a173b016a176
+# @bdd-hash: 486bfef86b95
 
 Feature: store/json-file
   作为本仓维护者

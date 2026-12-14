@@ -5,7 +5,7 @@
 # @bdd-anchor: ENTRY_FORMS
 # @bdd-anchor: EntryForm
 # @bdd-anchor: FadeConfig
-# @bdd-hash: ede06bd134d5
+# @bdd-hash: a9ae20249c94
 
 Feature: recall/form
   作为本仓维护者

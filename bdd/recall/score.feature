@@ -3,7 +3,7 @@
 # @bdd-anchor: RankOptions
 # @bdd-anchor: rankBy
 # @bdd-anchor: takeTop
-# @bdd-hash: eb1845954aaa
+# @bdd-hash: 2d5c76535465
 
 Feature: recall/score
   作为本仓维护者

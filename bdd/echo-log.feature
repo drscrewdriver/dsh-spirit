@@ -5,7 +5,7 @@
 # @bdd-anchor: EchoEntry
 # @bdd-anchor: parseEchoSegments
 # @bdd-anchor: previewOfEcho
-# @bdd-hash: 1f7bc2863caa
+# @bdd-hash: a795a3be03e7
 
 Feature: echo-log
   作为本仓维护者

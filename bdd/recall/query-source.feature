@@ -4,7 +4,7 @@
 # @bdd-anchor: pickHumanText
 # @bdd-anchor: RecallQueryOptions
 # @bdd-anchor: buildRecallQuery
-# @bdd-hash: 9c94c228ccc9
+# @bdd-hash: 6167aef9237c
 
 Feature: recall/query-source
   作为本仓维护者

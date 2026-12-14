@@ -5,7 +5,7 @@
 # @bdd-anchor: getService
 # @bdd-anchor: probeCapabilities
 # @bdd-anchor: detectSessionEventsShape
-# @bdd-hash: 28de5130941a
+# @bdd-hash: c8d09eb39b58
 
 Feature: capability
   作为本仓维护者

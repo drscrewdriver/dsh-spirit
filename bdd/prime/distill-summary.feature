@@ -5,7 +5,7 @@
 # @bdd-anchor: ProceduralSummary
 # @bdd-anchor: toSummaryText
 # @bdd-anchor: summarizeProcedural
-# @bdd-hash: ef8d0140f081
+# @bdd-hash: 46a53c20003e
 
 Feature: prime/distill-summary
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: OntologyTask
 # @bdd-anchor: OntologyEvaluation
 # @bdd-anchor: EvaluationInsertInput
-# @bdd-hash: 89e358e0f0c8
+# @bdd-hash: 3497215ad446
 
 Feature: store/ontology
   作为本仓维护者

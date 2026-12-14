@@ -3,7 +3,7 @@
 # @bdd-anchor: InsightStatus
 # @bdd-anchor: InsightRow
 # @bdd-anchor: InsightStore
-# @bdd-hash: 0c93adc9cc03
+# @bdd-hash: 457cc4dd8220
 
 Feature: store/insights
   作为本仓维护者

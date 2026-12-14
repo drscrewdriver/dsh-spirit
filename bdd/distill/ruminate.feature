@@ -5,7 +5,7 @@
 # @bdd-anchor: SLEEP_BACKOFF_BASE_MS
 # @bdd-anchor: SLEEP_BACKOFF_CAP_MS
 # @bdd-anchor: SLEEP_FAIL_PARK_STREAK
-# @bdd-hash: 3b9fdc0eabd9
+# @bdd-hash: 8892396af3ff
 
 Feature: distill/ruminate
   作为本仓维护者

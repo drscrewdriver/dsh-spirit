@@ -5,7 +5,7 @@
 # @bdd-anchor: VALENCE_ORDER
 # @bdd-anchor: AROUSAL_ORDER
 # @bdd-anchor: neutralCell
-# @bdd-hash: b3c8837b5786
+# @bdd-hash: ae2894cff7e3
 
 Feature: slot/grid
   作为本仓维护者

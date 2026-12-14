@@ -5,7 +5,7 @@
 # @bdd-anchor: buildSessionDigests
 # @bdd-anchor: summarizeSessionDigests
 # @bdd-anchor: readSessionDigests
-# @bdd-hash: 662844168bc4
+# @bdd-hash: f0e210bdc637
 
 Feature: prime/session-digest
   作为本仓维护者

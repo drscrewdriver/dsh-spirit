@@ -5,7 +5,7 @@
 # @bdd-anchor: detectFenceMode
 # @bdd-anchor: hostFence
 # @bdd-anchor: RpcDeps
-# @bdd-hash: 2df407987296
+# @bdd-hash: 8aa763a41053
 
 Feature: rpc
   作为本仓维护者

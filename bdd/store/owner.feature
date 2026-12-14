@@ -5,7 +5,7 @@
 # @bdd-anchor: OwnerSyncMeta
 # @bdd-anchor: OwnerProfileRow
 # @bdd-anchor: OwnerProfileStore
-# @bdd-hash: 5c3ace362b16
+# @bdd-hash: f4ab8e0ec3ec
 
 Feature: store/owner
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: SESSION_BINDING_GC_MS
 # @bdd-anchor: PersonaPreset
 # @bdd-anchor: PersonaPresetFile
-# @bdd-hash: a234ff4643bf
+# @bdd-hash: 694510725a3c
 
 Feature: persona/presets
   作为本仓维护者

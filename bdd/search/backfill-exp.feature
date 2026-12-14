@@ -1,7 +1,7 @@
 # @bdd-source: src/search/backfill-exp.ts
 # @bdd-anchor: BACKFILL_BATCH
 # @bdd-anchor: backfillExperienceIndex
-# @bdd-hash: e3e4265b3d61
+# @bdd-hash: dc5b14dfd730
 
 Feature: search/backfill-exp
   作为本仓维护者

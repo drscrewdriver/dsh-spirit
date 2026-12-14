@@ -2,7 +2,7 @@
 # @bdd-anchor: BACKFILL_BATCH
 # @bdd-anchor: OntologyBackfillResult
 # @bdd-anchor: backfillOntologyIndex
-# @bdd-hash: 1f0994151806
+# @bdd-hash: 86b0adc0b3dc
 
 Feature: search/backfill-onto
   作为本仓维护者

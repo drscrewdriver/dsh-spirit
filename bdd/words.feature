@@ -5,7 +5,7 @@
 # @bdd-anchor: AROUSAL_WORDS
 # @bdd-anchor: VOICE_WORDS
 # @bdd-anchor: TRIGGER_WORDS_ZH
-# @bdd-hash: 116a7bbcb2e9
+# @bdd-hash: 46deed73d686
 
 Feature: words
   作为本仓维护者

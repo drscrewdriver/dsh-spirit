@@ -5,7 +5,7 @@
 # @bdd-anchor: EchoTextBackfillDeps
 # @bdd-anchor: EchoTextBackfillResult
 # @bdd-anchor: cardsOf
-# @bdd-hash: a81736d6ac4d
+# @bdd-hash: ad69a1895db1
 
 Feature: echo/text-backfill
   作为本仓维护者

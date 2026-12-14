@@ -1,6 +1,6 @@
 # @bdd-source: src/tools/memory.ts
 # @bdd-anchor: registerMemoryTools
-# @bdd-hash: 81480d14816a
+# @bdd-hash: 4c7e85e8e840
 
 Feature: tools/memory
   作为本仓维护者

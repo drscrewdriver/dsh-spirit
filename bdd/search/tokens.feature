@@ -4,7 +4,7 @@
 # @bdd-anchor: indexText
 # @bdd-anchor: tokenizeForIndex
 # @bdd-anchor: buildMatchQuery
-# @bdd-hash: 36748ab4f25d
+# @bdd-hash: 5da893839609
 
 Feature: search/tokens
   作为本仓维护者

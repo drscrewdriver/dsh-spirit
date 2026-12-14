@@ -5,7 +5,7 @@
 # @bdd-anchor: DraftRenderInput
 # @bdd-anchor: renderExperienceText
 # @bdd-anchor: REQUIRED_REACTIONS
-# @bdd-hash: 86829f236acd
+# @bdd-hash: a8cbee5fbab6
 
 Feature: experience/render
   作为本仓维护者

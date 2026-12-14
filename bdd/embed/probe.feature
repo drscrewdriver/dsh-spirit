@@ -5,7 +5,7 @@
 # @bdd-anchor: EmbedResolution
 # @bdd-anchor: EmbedProbeDeps
 # @bdd-anchor: EmbedArbitrator
-# @bdd-hash: 5dea1b97045b
+# @bdd-hash: b6bdd51edcc9
 
 Feature: embed/probe
   作为本仓维护者

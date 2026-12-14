@@ -5,7 +5,7 @@
 # @bdd-anchor: OntologyRelationRef
 # @bdd-anchor: OntologyTaskRef
 # @bdd-anchor: OntologyProposalRow
-# @bdd-hash: 3a5079b0e6bb
+# @bdd-hash: 44a0b1b3780e
 
 Feature: ontology/prompts
   作为本仓维护者

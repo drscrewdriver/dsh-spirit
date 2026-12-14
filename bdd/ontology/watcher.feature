@@ -2,7 +2,7 @@
 # @bdd-anchor: ONTOLOGY_SIGNAL_LIMITS
 # @bdd-anchor: OntologySignals
 # @bdd-anchor: OntologyWatcher
-# @bdd-hash: fd7a8ee3c8dc
+# @bdd-hash: 7789f2a4c31d
 
 Feature: ontology/watcher
   作为本仓维护者

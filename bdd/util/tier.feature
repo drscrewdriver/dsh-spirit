@@ -2,7 +2,7 @@
 # @bdd-anchor: clampTier
 # @bdd-anchor: isDirtyTier
 # @bdd-anchor: clampInt
-# @bdd-hash: 77a7c35d3d86
+# @bdd-hash: 78d8c60e169d
 
 Feature: util/tier
   作为本仓维护者

@@ -1,7 +1,7 @@
 # @bdd-source: src/hooks/card-pre-step.ts
 # @bdd-anchor: PreStepHookDeps
 # @bdd-anchor: registerCardPreStep
-# @bdd-hash: f9b4576725c1
+# @bdd-hash: a61977fe6d3d
 
 Feature: hooks/card-pre-step
   作为本仓维护者

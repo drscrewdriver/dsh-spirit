@@ -4,7 +4,7 @@
 # @bdd-anchor: isDeliveryId
 # @bdd-anchor: DELIVERY_ID_SQL_LIKE
 # @bdd-anchor: deliveryIdLikeClause
-# @bdd-hash: 21a1bfa19c7d
+# @bdd-hash: 458cc12493ea
 
 Feature: ontology/delivery-id
   作为本仓维护者

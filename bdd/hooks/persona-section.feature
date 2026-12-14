@@ -1,7 +1,7 @@
 # @bdd-source: src/hooks/persona-section.ts
 # @bdd-anchor: PersonaSectionDeps
 # @bdd-anchor: registerPersonaSection
-# @bdd-hash: 84ebdcdab3f7
+# @bdd-hash: d01bd14cf7d7
 
 Feature: hooks/persona-section
   作为本仓维护者

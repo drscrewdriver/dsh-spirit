@@ -4,7 +4,7 @@
 # @bdd-anchor: STRUCTURED_BANNED_FIELDS
 # @bdd-anchor: isStructuredOnly
 # @bdd-anchor: TRIGGER_PRIORITY
-# @bdd-hash: 52442db43853
+# @bdd-hash: f735c374e7ce
 
 Feature: experience/events
   作为本仓维护者

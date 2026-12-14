@@ -4,7 +4,7 @@
 # @bdd-anchor: errReason
 # @bdd-anchor: isSqliteUnavailable
 # @bdd-anchor: decideDegrade
-# @bdd-hash: 5785868b1f86
+# @bdd-hash: 16bb8032b3f0
 
 Feature: db/degrade
   作为本仓维护者

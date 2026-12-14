@@ -1,6 +1,6 @@
 # @bdd-source: src/store/bias.ts
 # @bdd-anchor: BiasStore
-# @bdd-hash: b4a135b8a3e9
+# @bdd-hash: 8a630ce09c74
 
 Feature: store/bias
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: SpiritEchoViewRecord
 # @bdd-anchor: SpiritEchoViewRef
 # @bdd-anchor: SpiritEchoViewRecall
-# @bdd-hash: 0002f87a10c2
+# @bdd-hash: 1b507c8dd83b
 
 Feature: projection/echo
   作为本仓维护者

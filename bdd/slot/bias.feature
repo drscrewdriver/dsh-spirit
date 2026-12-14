@@ -4,7 +4,7 @@
 # @bdd-anchor: BiasReader
 # @bdd-anchor: readBias
 # @bdd-anchor: biasTendency
-# @bdd-hash: 7feee7430d47
+# @bdd-hash: e1a4abccc0ec
 
 Feature: slot/bias
   作为本仓维护者

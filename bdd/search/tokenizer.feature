@@ -5,7 +5,7 @@
 # @bdd-anchor: describeTokenizer
 # @bdd-anchor: jiebaCut
 # @bdd-anchor: __setCutForTest
-# @bdd-hash: 702db145a2c6
+# @bdd-hash: e4911f0b6b13
 
 Feature: search/tokenizer
   作为本仓维护者

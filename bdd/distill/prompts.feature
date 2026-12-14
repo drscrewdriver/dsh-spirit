@@ -5,7 +5,7 @@
 # @bdd-anchor: ProposalEdge
 # @bdd-anchor: InductionResult
 # @bdd-anchor: CollisionVerdict
-# @bdd-hash: 28c0b16938ed
+# @bdd-hash: fed1e27ffcde
 
 Feature: distill/prompts
   作为本仓维护者

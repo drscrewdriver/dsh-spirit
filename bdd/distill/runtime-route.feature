@@ -2,7 +2,7 @@
 # @bdd-anchor: RUNTIME_ROUTE_KEY
 # @bdd-anchor: readRuntimeRoute
 # @bdd-anchor: writeRuntimeRoute
-# @bdd-hash: 463e47c91063
+# @bdd-hash: 5d4cc2056c52
 
 Feature: distill/runtime-route
   作为本仓维护者

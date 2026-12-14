@@ -1,7 +1,7 @@
 # @bdd-source: src/hooks/card-observe.ts
 # @bdd-anchor: ObserveHookDeps
 # @bdd-anchor: registerCardObserve
-# @bdd-hash: 889e7f1d0169
+# @bdd-hash: e4bb20e7a9c0
 
 Feature: hooks/card-observe
   作为本仓维护者

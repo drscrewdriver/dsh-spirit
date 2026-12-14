@@ -5,7 +5,7 @@
 # @bdd-anchor: CHRONICLE_LEARNED_PER_DAY
 # @bdd-anchor: ChronicleFeelInput
 # @bdd-anchor: ChronicleWorkInput
-# @bdd-hash: 1afc3cba8345
+# @bdd-hash: 4ab0c9aa9c0e
 
 Feature: chronicle/build
   作为本仓维护者

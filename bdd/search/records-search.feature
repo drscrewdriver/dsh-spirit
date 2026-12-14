@@ -1,7 +1,7 @@
 # @bdd-source: src/search/records-search.ts
 # @bdd-anchor: RecordSearchHit
 # @bdd-anchor: searchRecords
-# @bdd-hash: 6e4a77f78371
+# @bdd-hash: 38c52a5288b1
 
 Feature: search/records-search
   作为本仓维护者

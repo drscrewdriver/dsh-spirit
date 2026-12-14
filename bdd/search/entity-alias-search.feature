@@ -4,7 +4,7 @@
 # @bdd-anchor: resolveEntityIds
 # @bdd-anchor: LinkedEntityResult
 # @bdd-anchor: linkedEntityRecords
-# @bdd-hash: ede71039fd00
+# @bdd-hash: 1c01573e2a23
 
 Feature: search/entity-alias-search
   作为本仓维护者

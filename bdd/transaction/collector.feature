@@ -5,7 +5,7 @@
 # @bdd-anchor: TxnCollectReport
 # @bdd-anchor: TxnCollectStatus
 # @bdd-anchor: TxnCollectorDeps
-# @bdd-hash: ae64edbad711
+# @bdd-hash: 8e16e066a573
 
 Feature: transaction/collector
   作为本仓维护者

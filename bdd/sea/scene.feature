@@ -5,7 +5,7 @@
 # @bdd-anchor: SEA_EDGE_MAX
 # @bdd-anchor: SEA_MAX_NEIGHBORS
 # @bdd-anchor: SEA_TIME_NEIGHBORS
-# @bdd-hash: 7beefc1ccef5
+# @bdd-hash: 28928327dd53
 
 Feature: sea/scene
   作为本仓维护者

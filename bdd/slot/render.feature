@@ -5,7 +5,7 @@
 # @bdd-anchor: SPIRIT_CARD_DISCLAIMER
 # @bdd-anchor: isOwnCardText
 # @bdd-anchor: CardInput
-# @bdd-hash: 4533fb5a067e
+# @bdd-hash: 9c631df84339
 
 Feature: slot/render
   作为本仓维护者

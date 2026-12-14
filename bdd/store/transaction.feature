@@ -5,7 +5,7 @@
 # @bdd-anchor: TxnCueRef
 # @bdd-anchor: TxnSemantic
 # @bdd-anchor: TxnEntry
-# @bdd-hash: f78d88589340
+# @bdd-hash: d641c4e4b7df
 
 Feature: store/transaction
   作为本仓维护者
