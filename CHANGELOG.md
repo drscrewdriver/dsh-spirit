@@ -2,6 +2,18 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.15 — 2026-12-14
+
+### 修正
+
+- **子路径反代部署下面板 RPC 404/403（issue #1）**：两层根因，同批修。
+  - **客户端**（`client/src/rpc.ts`）：`makeRpc()` 原来直接 `fetch('/dsh-spirit/rpc/...')`，这是**根绝对路径**；页面被反代挂在 `/app/<app>/dsh/` 下时请求逃逸到网关根，面板报 `HTTP 404`。现按 `<base href>` 解析部署前缀（宿主 `frontend-static` 给每份 index 注入 `<base href="./">`，所以子路径下天然解析成 `/app/<app>/dsh/`，根部署下解析成 `/` → 空前缀，**行为逐字节不变**）。新增 `spiritRouteBase` / `spiritRoute()`；无 DOM 环境走 catch 返回空前缀，模块顶层不会因缺 `document` 崩。
+  - **服务端**（`src/rpc.ts`）：`apiFence` 只放行 loopback Host，反代透传的外部域名一律 403。改为**按宿主能力探测的三档裁决**：`host`（0.2.0-rc.1~0.2.2-rc.x，调宿主 `connection.requestRejection`，与宿主 `/api` 同一套 Host 白名单 + 凭据语义）、`pass`（0.2.3-alpha.2 起宿主删了 `requestRejection`、改由路由级 `auth` 在分发前裁决，插件不再重复自检）、`loopback`（无 `connection` 的裸装配，保留旧 `apiFence` 兜底）。注册时**无条件**带 `auth: 'required'`（老宿主 `register` 只存不读，多余字段不报错）。`SPIRIT_RPC_FENCE=host|pass|loopback` 可强制覆盖探测，作为逃生门。
+  - **安全未削弱**：不采用报告人临时补丁的「Host 非空即放行」——那等于拆掉 DNS-rebinding 防护。`host` 档把裁决交给宿主权威；宿主抛错时**降级到 loopback 兜底而不是放开**。
+  - **断言**：`tests/client-route-base.test.ts`（4 例：无 base / `<base href="./">` / `/app/dsh/` / 无 `document`）+ `tests/rpc-fence-mode.test.ts`（10 例：三档探测、环境变量覆盖与非法值回落、`host` 放行/拒绝/抛错降级、`pass` 跳过、`loopback` 语义）+ `tests/rpc-http.test.ts` 扩到 9 例（真 HTTP 回环下带外部 Host 头覆盖 `host` 档放行 200 / 拒绝 403 / 抛错降级 403 / `pass` 档 200，以及注册时 `auth: 'required'`）。
+  - **红绿自证**：stash 掉两个源文件改动 → 新增 14 例全红；恢复 → 全绿。
+  - **门禁**：`npm run check` 全过（typecheck 三配置 0 错、lint 0 错、106 文件 / 1038 例全绿、build、smoke）；locale-guard 棘轮未升。
+
 ## 0.13.14 — 2026-12-13
 
 - 依赖上界放开：engines.dsh 抬到 <0.4.0-0（宿主 0.3.0-rc.1 可直接装载）。
@@ -499,8 +511,6 @@
 - **星海回响深链**：监听 `dsh-spirit:open-sea` 事件（不可取消事件的 ack 协议），由面板主人调用 `layout.selectPanel` 并回执；`SeaPanel` 切到 `records` 页签、`SeaRecords` 切到 `echo` 子视图。未挂载 / main key 未注册分别回 `unmounted` / `unregistered`。
 
 ## Unreleased
-
-### 修正
 
 - **检索有扫描窗（`LOCAL_SCAN_LIMIT` = 5000 行）**：`LIKE '%…%'` 用不上索引、`LIMIT` 只截输出
   不截扫描，而本库 append-only 且只归档不删行 ⇒ 单次检索的成本原本与库总行数成正比。更关键的是

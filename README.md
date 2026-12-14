@@ -110,6 +110,40 @@ dsh --profile web --dump-config      # 确认输出里有 dsh-spirit
 历史路依赖 **dsh-reference-session-collector（DRSC）**，但它是可选的：没装就只走实时近因，不报错也不编造。
 spirit 只调用它的 `op` 面（`status` / `session` / `search`），**从不直读它的库文件**。
 
+## 子路径反代部署（issue #1）
+
+DSH web 可以被反向代理挂在**子路径**下（如 `https://<域名>/app/<app>/dsh/` 透传到只绑
+`127.0.0.1:PORT` 的宿主）。这种部署下星海面板的数据通道要两件事同时成立：
+
+1. **客户端按部署前缀解析路由**。面板请求原来是根绝对路径 `/dsh-spirit/rpc/<method>`，
+   子路径下会打到网关根。现按宿主注入的 `<base href="./">` 解析前缀；根部署下前缀为空，
+   行为与改前完全一致。这一步不需要任何配置。
+2. **宿主信任外部 Host**。服务端把同源裁决交给宿主：老宿主线（0.2.0-rc.1 ~ 0.2.2-rc.x）
+   调 `connection.requestRejection`，新宿主线（0.2.3 起）由路由级 `auth: 'required'` 在分发前裁决。
+   前者要你在宿主配置里把外部域名登记进 `connection.trustedHosts`：
+
+   ```yaml
+   connection:
+     trustedHosts:
+       - dsh.example.com
+   ```
+
+   这就是宿主 `/api` 用的同一套语义——**不是**「Host 非空即放行」。没登记就仍然 403，
+   因为那正是 DNS-rebinding 防护在工作。
+
+### 探测错了怎么办
+
+三档（`host` / `pass` / `loopback`）按 `connection` 服务的形状自动探测。若某条宿主线的装配形态
+导致误判（表现为反代下仍 403，或根部署下本该 403 的请求被放过），用环境变量强制：
+
+```bash
+SPIRIT_RPC_FENCE=host      # 交给宿主 requestRejection（要配 trustedHosts）
+SPIRIT_RPC_FENCE=pass      # 完全交给宿主路由级 auth
+SPIRIT_RPC_FENCE=loopback  # 只放行 loopback Host（最严，根部署默认形态）
+```
+
+启动日志里 `面板 API 已注册（…，信任档 <mode>）` 会打出实际生效的档位。
+
 ## 这套机制的关键纪律（都是踩过坑钉下来的）
 
 - **情绪输入只吃结构字段**：工具名、退出码、调用计数、轮间隔、`todo/write` 快照。

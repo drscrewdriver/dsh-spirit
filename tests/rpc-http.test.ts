@@ -27,6 +27,7 @@ type Handler = (...args: never[]) => unknown;
 interface PrefixRoute {
   kind: 'prefix';
   path: string;
+  auth?: 'anonymous' | 'required' | 'deny';
   handler: (req: unknown, res: unknown) => void | Promise<void>;
 }
 
@@ -77,7 +78,7 @@ function seed(dataDir: string, count: number): void {
   opened.db.close();
 }
 
-function makeCtx(webServer: unknown) {
+function makeCtx(webServer: unknown, connection?: unknown) {
   const handlers = new Map<string, Handler[]>();
   return {
     handlers,
@@ -90,24 +91,26 @@ function makeCtx(webServer: unknown) {
       cb({ get: () => webServer });
     },
     effect() {},
-    get: () => undefined,
+    get: (name: string) => (name === 'connection' ? connection : undefined),
     logger: { info() {}, warn() {}, error() {} },
   };
 }
 
 /** 起一个真 HTTP 服务，把 spirit 注册的前缀路由接上（模拟宿主 webServer 的分发）。 */
-async function serve(): Promise<{ url: string; close: () => Promise<void> }> {
+async function serve(connection?: unknown): Promise<{ url: string; close: () => Promise<void>; registered: PrefixRoute[] }> {
   const routes = new Map<string, (req: never, res: never) => void | Promise<void>>();
+  const registered: PrefixRoute[] = [];
   const webServer = {
     port: 0,
     register(route: PrefixRoute): () => void {
+      registered.push(route);
       routes.set(route.path, route.handler as never);
       return () => routes.delete(route.path);
     },
   };
   const dataDir = tmp();
   seed(dataDir, 12);
-  const ctx = makeCtx(webServer);
+  const ctx = makeCtx(webServer, connection);
   const cfg: SpiritConfig = { ...structuredClone(SPIRIT_DEFAULTS), dataDir };
   await apply(ctx as unknown as Parameters<typeof apply>[0], cfg);
 
@@ -127,7 +130,24 @@ async function serve(): Promise<{ url: string; close: () => Promise<void> }> {
   return {
     url: `http://127.0.0.1:${port}`,
     close: () => new Promise<void>((resolve) => { server.close(() => resolve()); }),
+    registered,
   };
+}
+
+/** 带外部 Host 头发一次 POST（模拟反代透传，本机无网关时的等价验证）。 */
+async function postWithHost(base: string, method: string, host: string): Promise<number> {
+  const port = new URL(base).port;
+  return new Promise<number>((resolve, reject) => {
+    const req = httpRequest(
+      { host: '127.0.0.1', port, method: 'POST', path: `${SPIRIT_RPC_ROUTE}/${method}`, headers: { Host: host } },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      },
+    );
+    req.on('error', reject);
+    req.end('{}');
+  });
 }
 
 async function postJson(base: string, method: string, body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
@@ -197,19 +217,64 @@ describe('sea-graph 走真 HTTP 装配链', () => {
   it('Host 非 loopback → 403（DNS-rebinding 防护真的在链上生效）', async () => {
     const { url, close } = await serve();
     try {
-      const port = new URL(url).port;
-      const status = await new Promise<number>((resolve, reject) => {
-        const req = httpRequest(
-          { host: '127.0.0.1', port, method: 'POST', path: `${SPIRIT_RPC_ROUTE}/sea-graph`, headers: { Host: 'evil.example.com' } },
-          (response) => {
-            response.resume();
-            resolve(response.statusCode ?? 0);
-          },
-        );
-        req.on('error', reject);
-        req.end('{}');
-      });
-      expect(status).toBe(403);
+      expect(await postWithHost(url, 'sea-graph', 'evil.example.com')).toBe(403);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe('反代部署下的信任裁决（issue #1）', () => {
+  it('注册时无条件带 auth: "required"（老宿主只存不读，新宿主消费）', async () => {
+    const { close, registered } = await serve();
+    try {
+      const rpc = registered.filter((route) => route.path === SPIRIT_RPC_ROUTE);
+      expect(rpc).toHaveLength(1);
+      expect(rpc[0]?.auth).toBe('required');
+    } finally {
+      await close();
+    }
+  });
+
+  it('host 档：外部 Host + 宿主放行 → 200（反代透传的等价验证）', async () => {
+    const connection = { requestRejection: () => undefined };
+    const { url, close } = await serve(connection);
+    try {
+      expect(await postWithHost(url, 'sea-graph', 'fnos.example.com')).toBe(200);
+    } finally {
+      await close();
+    }
+  });
+
+  it('host 档：外部 Host + 宿主拒绝 → 403（裁决权在宿主，不是插件猜 Host 字符串）', async () => {
+    const connection = { requestRejection: () => 403 as const };
+    const { url, close } = await serve(connection);
+    try {
+      expect(await postWithHost(url, 'sea-graph', 'evil.example.com')).toBe(403);
+    } finally {
+      await close();
+    }
+  });
+
+  it('host 档：宿主抛错 → 降级 loopback 兜底，外部 Host 仍 403', async () => {
+    const connection = {
+      requestRejection: () => {
+        throw new Error('connection not ready');
+      },
+    };
+    const { url, close } = await serve(connection);
+    try {
+      expect(await postWithHost(url, 'sea-graph', 'evil.example.com')).toBe(403);
+      expect(await postWithHost(url, 'sea-graph', '127.0.0.1:13080')).toBe(200);
+    } finally {
+      await close();
+    }
+  });
+
+  it('pass 档（新宿主线）：外部 Host → 200，安全性由宿主 auth 承担', async () => {
+    const { url, close } = await serve({ admit: () => undefined });
+    try {
+      expect(await postWithHost(url, 'sea-graph', 'fnos.example.com')).toBe(200);
     } finally {
       await close();
     }

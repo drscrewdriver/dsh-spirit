@@ -63,6 +63,45 @@ The history lane uses **dsh-reference-session-collector (DRSC)** but never requi
 only the live recency lane runs — no errors, nothing invented. spirit calls only its `op` surface
 (`status` / `session` / `search`) and **never reads its database file**.
 
+## Sub-path reverse-proxy deployments (issue #1)
+
+DSH web can sit behind a reverse proxy mounted on a **sub-path** (e.g.
+`https://<domain>/app/<app>/dsh/` forwarding to a host bound to `127.0.0.1:PORT`). The star-sea
+panel's data channel needs two things to hold at once:
+
+1. **The client resolves routes against the deployment prefix.** Panel requests used to be the
+   root-absolute path `/dsh-spirit/rpc/<method>`, which under a sub-path hits the proxy root. The
+   route is now resolved against the `<base href="./">` the host injects; a root deployment yields an
+   empty prefix, so behaviour is unchanged there. This needs no configuration.
+2. **The host trusts the external Host.** The server delegates the same-origin decision to the host:
+   older host lines (0.2.0-rc.1 .. 0.2.2-rc.x) go through `connection.requestRejection`, while newer
+   lines (0.2.3 onward) decide by route-level `auth: 'required'` before dispatch. For the former, list
+   your external domain in the host's `connection.trustedHosts`:
+
+   ```yaml
+   connection:
+     trustedHosts:
+       - dsh.example.com
+   ```
+
+   This is the same semantics the host `/api` uses — **not** "admit any non-empty Host". Without the
+   entry the request still gets 403, because that is DNS-rebinding protection doing its job.
+
+### When detection guesses wrong
+
+The three modes (`host` / `pass` / `loopback`) are probed from the shape of the `connection` service.
+If a particular host line is assembled in a way that misleads the probe (a sub-path deployment still
+403s, or a root deployment lets through what it should refuse), force one with an environment
+variable:
+
+```bash
+SPIRIT_RPC_FENCE=host      # delegate to the host's requestRejection (needs trustedHosts)
+SPIRIT_RPC_FENCE=pass      # leave everything to the host's route-level auth
+SPIRIT_RPC_FENCE=loopback  # admit loopback Hosts only (strictest; the root-deployment default)
+```
+
+The startup log line `面板 API 已注册（…，信任档 <mode>）` prints the mode actually in effect.
+
 ## The disciplines this is built on (each one came from a real failure mode)
 
 - **Mood inputs are structural only**: tool names, exit codes, call counts, turn gaps, `todo/write`

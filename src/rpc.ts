@@ -69,6 +69,56 @@ export function apiFence(req: IncomingMessage): boolean {
   return /^(127(?:\.\d+){3}|localhost|::1)$/iu.test(bare.split('%')[0] ?? '');
 }
 
+/**
+ * 同源信任裁决的三档。
+ *
+ * 宿主的信任接口在两条线上**互斥**（逐 tag 核对）：
+ * - 0.2.0-rc.1 ~ 0.2.2-rc.x：有 `connection.requestRejection`，路由**不读** `auth`；
+ * - 0.2.3-alpha.2 起：`requestRejection` 被删，改由路由级 `auth` 在分发前裁决。
+ *
+ * 所以不能只挑一边，而是按 `connection` 服务的**形状**探测，把裁决交给当前宿主的权威：
+ * - `host`：调宿主 `requestRejection`（Host 白名单含 `connection.trustedHosts` + 凭据），
+ *   与宿主 `/api` 同一套语义；
+ * - `pass`：新宿主自己在分发前已按 `auth: 'required'` 拒过，本插件不再重复自检；
+ * - `loopback`：没有 `connection`（裸装配/测试），保留旧 `apiFence` 作为兜底。
+ */
+export type FenceMode = 'host' | 'pass' | 'loopback';
+
+const FENCE_MODES: readonly FenceMode[] = ['host', 'pass', 'loopback'];
+
+/** 宿主 `connection` 面里本插件消费的最小形状。 */
+interface ConnectionTrustFace {
+  requestRejection?: (request: { headers: IncomingMessage['headers'] }) => 401 | 403 | undefined;
+}
+
+/** 探测信任裁决档位；`SPIRIT_RPC_FENCE` 可强制覆盖（探测误判时的逃生门）。 */
+export function detectFenceMode(ctx: unknown): FenceMode {
+  const forced = String(process.env['SPIRIT_RPC_FENCE'] ?? '').toLowerCase();
+  if ((FENCE_MODES as readonly string[]).includes(forced)) return forced as FenceMode;
+  const connection = getService(ctx, 'connection') as ConnectionTrustFace | undefined;
+  if (connection === undefined) return 'loopback';
+  if (typeof connection.requestRejection === 'function') return 'host';
+  return 'pass';
+}
+
+/**
+ * 按档位裁决一个请求。
+ *
+ * `host` 档若宿主抛错则**降级到 loopback 兜底**（而不是放开）：抛错说明裁决不可用，
+ * 此时唯一安全的方向是回到本插件自己那条更严的 Host 检查。
+ */
+export function hostFence(mode: FenceMode, req: IncomingMessage, connection?: ConnectionTrustFace): 401 | 403 | undefined {
+  if (mode === 'pass') return undefined;
+  if (mode === 'host' && typeof connection?.requestRejection === 'function') {
+    try {
+      return connection.requestRejection({ headers: req.headers });
+    } catch {
+      return apiFence(req) ? undefined : 403;
+    }
+  }
+  return apiFence(req) ? undefined : 403;
+}
+
 function writeJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.statusCode = status;
@@ -1399,6 +1449,11 @@ interface WebServerFace {
   register(route: {
     kind: 'prefix';
     path: string;
+    /**
+     * 路由级鉴权规则（0.2.3+ 宿主消费；更老的宿主 `register` 只 `table.set`，
+     * 不读也不校验多余字段，所以可以无条件带上）。
+     */
+    auth?: 'anonymous' | 'required' | 'deny';
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
   }): (() => void) | Promise<() => void>;
 }
@@ -1421,12 +1476,18 @@ export function registerSpiritRpc(ctx: Context, deps: RpcDeps): void {
     holding = true;
     const port = typeof webServer.port === 'number' && Number.isFinite(webServer.port) ? webServer.port : undefined;
     deps.onWebServerReady?.(port);
+    const fenceMode = detectFenceMode(ctx);
     const registered = webServer.register({
       kind: 'prefix',
       path: SPIRIT_RPC_ROUTE,
+      // 显式写 'required' 而不是依赖宿主缺省：pass 档把安全性完全押在宿主这道闸上，
+      // 缺省值哪天变成 'anonymous' 就等于路由裸奔。
+      auth: 'required',
       handler: async (req, res) => {
-        if (!apiFence(req)) {
-          writeJson(res, 403, err('forbidden', 'forbidden'));
+        const connection = getService(ctx, 'connection') as ConnectionTrustFace | undefined;
+        const rejection = hostFence(fenceMode, req, connection);
+        if (rejection !== undefined) {
+          writeJson(res, rejection, err('forbidden', 'forbidden'));
           return;
         }
         if (req.method !== 'POST') {
@@ -1454,7 +1515,7 @@ export function registerSpiritRpc(ctx: Context, deps: RpcDeps): void {
     void Promise.resolve(registered).then((fn) => {
       dispose = typeof fn === 'function' ? fn : () => {};
     });
-    deps.logger.info(`[spirit] 面板 API 已注册（POST ${SPIRIT_RPC_ROUTE}/<method>）`);
+    deps.logger.info(`[spirit] 面板 API 已注册（POST ${SPIRIT_RPC_ROUTE}/<method>，信任档 ${fenceMode}）`);
   };
 
   const tryMount = (): void => {

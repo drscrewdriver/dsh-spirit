@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.13.15 (2026-12-14)
+
+### Fixed
+
+- **Panel RPC 404/403 behind a sub-path reverse proxy (issue #1)**: two independent root causes, fixed together.
+  - **Client** (`client/src/rpc.ts`): `makeRpc()` fetched the root-absolute path `/dsh-spirit/rpc/...`. When the
+    page is mounted under a proxy prefix such as `/app/<app>/dsh/`, the request escaped to the proxy root and the
+    panel reported `HTTP 404`. The route is now resolved against `<base href>`: the host's `frontend-static`
+    injects `<base href="./">` into every index, so under a sub-path it resolves to `/app/<app>/dsh/` while a root
+    deployment resolves to `/` and yields an empty prefix — **byte-for-byte unchanged**. Added
+    `spiritRouteBase` / `spiritRoute()`; a missing `document` is caught and yields the empty prefix so the module
+    top level never throws.
+  - **Server** (`src/rpc.ts`): `apiFence` only admitted loopback Hosts, so an external domain forwarded by the
+    proxy was always 403. It now picks one of three trust modes by probing the host's capability: `host`
+    (0.2.0-rc.1..0.2.2-rc.x — delegate to `connection.requestRejection`, the same Host-allowlist plus credential
+    semantics the host `/api` uses), `pass` (0.2.3-alpha.2 onward — the host dropped `requestRejection` and decides
+    by route-level `auth` before dispatch, so the plugin no longer self-checks), and `loopback` (no `connection` at
+    all, keep the old `apiFence` as the last resort). Registration now always carries `auth: 'required'` (older
+    hosts only `table.set` and never read or validate extra fields). `SPIRIT_RPC_FENCE=host|pass|loopback` forces a
+    mode as an escape hatch.
+  - **Security is not weakened**: the reporter's stopgap of "admit any non-empty Host" is deliberately not adopted —
+    it removes DNS-rebinding protection. The `host` mode delegates to the host's own authority, and a throwing
+    `requestRejection` falls back to the loopback check rather than opening up.
+  - **Assertions**: `tests/client-route-base.test.ts` (4 cases: no base / `<base href="./">` / `/app/dsh/` / no
+    `document`) plus `tests/rpc-fence-mode.test.ts` (10 cases: three-mode detection, env override and invalid-value
+    fallback, `host` allow/deny/throw-degrade, `pass` skip, `loopback` semantics) plus `tests/rpc-http.test.ts`
+    extended to 9 cases (real HTTP loopback with an external Host header covering `host` allow 200 / deny 403 /
+    throw-degrade 403 / `pass` 200, and `auth: 'required'` on registration).
+  - **Red-green proof**: stashing both source edits turns all 14 new cases red; restoring turns them green.
+  - **Gates**: `npm run typecheck` clean on all three configs; `npm run lint` clean; `npm run test` green
+    (106 files / 1038 cases); `npm run build` + `npm run smoke` pass; locale-guard ratchet unchanged.
+
 ## 0.13.10 (2026-12-04)
 
 **Session exclusion gate: a fourth persistent excluded mode stops the session at the experience-capture source.**
@@ -22,8 +54,6 @@ All notable changes to this project are documented here. Versioning is semantic.
 - All three version sources (package.json / dsh.plugin.json / SPIRIT_VERSION) aligned at 0.13.2.
 
 ## Unreleased
-
-### Fixed
 
 - **History recall gained a scan window (`LOCAL_SCAN_LIMIT` = 5000 rows)**: `LIKE '%…%'` cannot use
   an index and `LIMIT` truncates the output, not the scan — because the store is append-only and
