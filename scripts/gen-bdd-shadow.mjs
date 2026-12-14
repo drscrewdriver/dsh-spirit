@@ -41,7 +41,6 @@ const flag = (name) => {
 const CHECK = has('--check');
 const INIT = has('--init');
 const ORPHANS = has('--orphans');
-const WRITE = has('--write') || (!CHECK && !INIT && !ORPHANS);
 const SCAN_EXT = new Set(['.ts', '.tsx', '.js', '.mjs']);
 
 function die(message) {
@@ -71,7 +70,11 @@ const VERSION_LITERAL = /(STAR_VERSION\s*=\s*)(['"])[^'"]*\2/g;
 
 /** Normalize build-stamped literals so a version bump never invalidates a mirror. */
 function normalize(text) {
-  return text.replace(VERSION_LITERAL, (_m, head, q) => `${head}${q}<version>${q}`);
+  // 指纹先统一换行：Windows 工作区是 CRLF、仓库 blob 是 LF，不归一化会让同一份内容
+  // 在两种检出上算出两个 hash，门禁随机器变红/变绿。
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(VERSION_LITERAL, (_m, head, q) => `${head}${q}<version>${q}`);
 }
 
 const ANCHOR_PATTERNS = [
