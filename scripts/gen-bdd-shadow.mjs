@@ -66,9 +66,9 @@ function listSources() {
 
 /* ------------------------------------------------------------------- derived */
 
-const VERSION_LITERAL = /(STAR_VERSION\s*=\s*)(['"])[^'"]*\2/g;
+const VERSION_LITERAL = /((?:STAR_VERSION|SPIRIT_VERSION)\s*=\s*)(['"])[^'"]*\2/g;
 
-/** Normalize build-stamped literals so a version bump never invalidates a mirror. */
+/** Normalize build-stamped literals (STAR_VERSION / SPIRIT_VERSION) so a version bump never invalidates a mirror. */
 function normalize(text) {
   // 指纹先统一换行：Windows 工作区是 CRLF、仓库 blob 是 LF，不归一化会让同一份内容
   // 在两种检出上算出两个 hash，门禁随机器变红/变绿。
