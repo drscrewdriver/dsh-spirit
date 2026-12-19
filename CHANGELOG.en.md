@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.13.136 (2026-12-19)
+
+### Fixed
+
+- **spirit #2: false DRSC probe failures on 401 and the disabled history lane.** Root cause: the collector's HTTP surface sits behind the host `/api`; when host authentication is enabled the plugin's request receives 401, the probe reports `warn`, and the history lane (the DRSC arm of recallHistory) is switched off — **the store is running, only the HTTP door is blocked by authentication**.
+  - **Data plane: in-process facade first (`src/drsc/facade.ts` + `src/drsc/client.ts`).** `DrscClient` gains a `facadeLoader` option that by default dynamically `import('dsh-reference-session-collector')` and reads collector ≥0.2.5's `drsReadFacade()` (cached per process; a missing package is remembered as a negative result, while `drsReadFacade()===undefined` is not remembered and is retried next call). All five methods — `status` / `sessionTail` / `sessionAll` / `listSessions` / `search` — try the facade first; a missing facade, an `undefined` result or a throw falls back to the existing HTTP path without leaking the exception. HTTP and facade share one row-shape adapter (identical field mapping), and the facade's `sessionDetail` / `search` always pass `redact:true` (the plain arm would bypass the redaction chain).
+  - **Probe: `status()` synthesized from the facade.** With a live facade `sessionCount=listSessions(0,1).total` and `segmentCount` / `schemaVersion` / `lastSyncOk` stay unknown (never treated as an error); `DrscProbe` returns `verdict=ok` and an unknown `lastSyncOk` does not produce `warn`. `probe.ts` / `history.ts` are unchanged.
+  - **Copy: split 401 from unreachable (`client/src/copy.ts`, zh/en).** `drscHint.title` / `drscHint.seaShort` are neutralized to "history lane unavailable"; `drscHint.guide` explains that HTTP 401 means the reference session store is already running and the host `/api` authentication is blocking the old direct HTTP path — upgrading to 0.13.136, which uses the in-process facade, restores it without reinstall or restart. Only an unreachable store or a timeout should prompt checking the install (the copyable `dsh plugin add dsh-reference-session-collector` stays). The panel no longer labels every 401 as "reference session store not running".
+  - **Dependency declaration:** `package.json` adds `dsh-reference-session-collector` (`>=0.2.5 <0.4.0-0`, `optional`) to `peerDependencies` and `peerDependenciesMeta`.
+  - **Assertions:** `tests/drsc-facade.test.ts` has seven cases (facade-first five methods without fetch, `undefined` fallback, loader/facade throw fallback, redact passed through, HTTP↔facade row mapping field-equal, negative memoization with `undefined` retried, `DrscProbe` facade-live ⇒ `ok` with unknown `lastSyncOk` not warning); `tests/client-copy.test.ts` pins the zh/en 401 / already-running / unreachable / copyable-command literals. Existing `drsc-client` / `drsc-degrade` / `drsc` / `gates` / `client-copy` suites stay green.
+  - **Ladder:** the new `src/drsc/facade.ts` owns BDD slice 121 (`bdd/drsc/facade.feature`, 0.13.136); `check-bdd-anchors` now checks new src files as a 1:1 set and requires them to be appended at the end (a new file must not shift published slices onto other versions).
+
 ## 0.13.135 (2026-12-14)
 
 ### Fixed

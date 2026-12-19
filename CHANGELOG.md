@@ -2,6 +2,18 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.136 — 2026-12-19
+
+### 修正
+
+- **spirit #2：DRSC 探测 401 假故障与历史路禁用。** 根因：collector 的 HTTP 面挂在宿主 `/api` 之后，宿主开启认证时插件请求收到 401，探针据此判 `warn`，历史路（recallHistory 的 DRSC 臂）随之整段停用——**库其实在跑，只是 HTTP 门被认证挡住**。
+  - **数据面：进程内门面优先（`src/drsc/facade.ts` + `src/drsc/client.ts`）。** `DrscClient` 新增 `facadeLoader` 选项，默认动态 `import('dsh-reference-session-collector')` 取 collector ≥0.2.5 的 `drsReadFacade()`（按进程缓存；包缺席负记忆化，`drsReadFacade()===undefined` 不记忆、下次重试）。`status` / `sessionTail` / `sessionAll` / `listSessions` / `search` 五方法门面优先；门面缺席、返回 `undefined` 或抛错 ⇒ 回退既有 HTTP 路径，异常不抛穿调用链。HTTP 与门面共用同一份行形状适配器（字段映射逐字一致），门面路径的 `sessionDetail` / `search` 恒带 `redact:true`（原文臂会绕开脱敏链）。
+  - **探测：`status()` 门面合成。** 门面可用时 `sessionCount=listSessions(0,1).total`，`segmentCount` / `schemaVersion` / `lastSyncOk` 留未知（不当异常）；`DrscProbe` 见门面活即 `verdict=ok`，未知的 `lastSyncOk` 不产 `warn`。`probe.ts` / `history.ts` 零改动。
+  - **文案：401 与不可达分流（`client/src/copy.ts` zh/en）。** `drscHint.title` / `drscHint.seaShort` 中性化为「历史检索暂不可用」；`drscHint.guide` 明说 HTTP 401 表示参考会话库已在运行、是宿主 `/api` 认证挡住了旧版 HTTP 直连，升级到 0.13.136 走进程内门面即可恢复，不必重装或重启；只有不可达或超时才查安装（保留可复制的 `dsh plugin add dsh-reference-session-collector`）。面板不再把 401 一律说成「参考会话库没在跑」。
+  - **依赖声明：** `package.json` 的 `peerDependencies` 增加 `dsh-reference-session-collector`（`>=0.2.5 <0.4.0-0`，`optional`，免缺席安装告警）。
+  - **断言：** `tests/drsc-facade.test.ts` 七例（门面优先五方法不触 fetch、`undefined` 回退、加载器/门面抛错回退、redact 贯穿、HTTP↔门面行映射逐字段相等、负记忆化与 undefined 不记忆、`DrscProbe` 门面活 ⇒ `ok` 且 `lastSyncOk` 未知不产 `warn`）；`tests/client-copy.test.ts` 增文案分流钉死断言（zh/en 的 401 / 已在运行 / 不可达 / 可复制命令字面）。既有 `drsc-client` / `drsc-degrade` / `drsc` / `gates` / `client-copy` 全绿。
+  - **阶梯：** 新增 `src/drsc/facade.ts` 对应 BDD 切片 121（`bdd/drsc/facade.feature`，0.13.136）；`check-bdd-anchors` 对新增 src 改为「集合 1:1 + 只能追加在末尾」（历史切片版本映射不可被新文件插入而改写）。
+
 ## 0.13.135 — 2026-12-14
 
 ### 修正
