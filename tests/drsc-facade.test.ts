@@ -19,6 +19,7 @@ import {
   createCollectorFacadeLoader,
   type CollectorFacade,
 } from '../src/drsc/facade.js';
+import { DrscProbe } from '../src/drsc/probe.js';
 
 const jsonOk = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
 
@@ -289,5 +290,20 @@ describe('DRSC 门面层', () => {
 
     const oldCollector = createCollectorFacadeLoader(async () => ({ apply: () => undefined }));
     expect(await oldCollector()).toBeUndefined();
+  });
+
+  it('DrscProbe 集成：门面活 ⇒ verdict=ok（sessionCount=total）；lastSyncOk 未知不产 warn', async () => {
+    const { facade } = spyFacade();
+    const { fetchImpl, urls } = httpForAll();
+    const client = new DrscClient({ fetchImpl, facadeLoader: async () => facade });
+    const probe = new DrscProbe({ client, enabled: () => true, ttlMs: () => 15_000, now: () => 1_234 });
+    const result = await probe.check();
+    expect(result.verdict).toBe('ok');
+    expect(result.reason).toBeUndefined();
+    expect(result.sessionCount).toBe(7);
+    expect(result.segmentCount).toBeUndefined();
+    expect(result.checkedAtMs).toBe(1_234);
+    expect(await probe.usable()).toBe(true);
+    expect(urls).toEqual([]);
   });
 });
