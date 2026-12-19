@@ -363,12 +363,13 @@ export const zh = {
   'dream.auto': '每日自动做梦',
   'dream.off': '睡眠开关关着——去设置页「灵-鱼的手记」把自动做梦打开',
   // ── v0.3.3 DRSC 缺席提示（drscHint.*）：只展示指引，绝不自动执行（改 profile 属高危）
-  'drscHint.title': '历史检索不可达（参考会话库没在跑）',
+  // v0.13.136：标题中性化（401 时库其实在跑）；guide 按「HTTP 401」与「不可达」分流，不再一律劝重装。
+  'drscHint.title': '历史检索暂不可用',
   'drscHint.impact': '跨会话「想起」会变空；实时手记、卡片注入与星海照常工作。',
-  'drscHint.guide': '需要 dsh-reference-session-collector 在跑。检查：dsh plugin list；启用：dsh plugin add dsh-reference-session-collector 后重启宿主。注意：开启「灵-鱼的手记」不会自动启用参考会话库——手记只是它的消费者，无权挂载它。',
+  'drscHint.guide': '历史检索需要 dsh-reference-session-collector。先看面板给出的原因：若是 HTTP 401，说明参考会话库已在运行，只是宿主的 /api 认证挡住了 HTTP 通路——这是旧版直连 HTTP 的已知问题，升级到 dsh-spirit 0.13.136 起改走进程内门面即可恢复，不必重装或重启；仍见 401 请把原因反馈给维护者。若是不可达或超时，才检查：dsh plugin list；未启用则 dsh plugin add dsh-reference-session-collector 后重启宿主。注意：开启「灵-鱼的手记」不会自动启用参考会话库——手记只是它的消费者，无权挂载它。',
   'drscHint.copy': '复制指引',
   'drscHint.copied': '已复制（粘贴到终端执行）',
-  'drscHint.seaShort': '历史检索不可达：去设置页「灵-鱼的手记」看指引',
+  'drscHint.seaShort': '历史检索暂不可用：去设置页「灵-鱼的手记」看指引',
   // ── v0.3.5 长觉阶梯（sleep.*/topic.*/causal.*）：拟人语域，对外无「反刍/蒸馏」
   'sleep.title': '长觉（深整理）',
   'sleep.desc': '长觉不同于小盹：鱼会把最近的事从头想一遍——哪些属于同一条线、什么导致了什么、有没有两笔账对不上。会用到模型额度。',
@@ -792,12 +793,12 @@ export const en: Record<CopyKey, string> = {
   'dream.done': 'napped; the dream is below',
   'dream.auto': 'daily automatic dreaming',
   'dream.off': 'sleep is switched off — turn on auto-dreaming in Settings → Spirit-Fish Journal',
-  'drscHint.title': 'history lane unreachable (reference session store not running)',
+  'drscHint.title': 'history lane unavailable',
   'drscHint.impact': 'Cross-session "recalling" will come up empty; live journal, card injection and the memory sea keep working.',
-  'drscHint.guide': 'Needs dsh-reference-session-collector running. Check: dsh plugin list; enable: dsh plugin add dsh-reference-session-collector, then restart the host. Note: turning on the Spirit-Fish Journal does NOT enable the reference session store — the journal merely consumes it and cannot mount it.',
+  'drscHint.guide': 'History search needs dsh-reference-session-collector. Check the reason shown in the panel first: on HTTP 401 the reference session store is already running — the host /api authentication is blocking the HTTP path. This is a known issue with older versions that called HTTP directly; upgrading to dsh-spirit 0.13.136 (which uses the in-process facade) restores it, with no reinstall or restart needed. If 401 persists, report the reason to the maintainers. Only when the store is unreachable or times out should you check: dsh plugin list; if it is not enabled, run dsh plugin add dsh-reference-session-collector, then restart the host. Note: turning on the Spirit-Fish Journal does NOT enable the reference session store — the journal merely consumes it and cannot mount it.',
   'drscHint.copy': 'Copy the guide',
   'drscHint.copied': 'copied (paste it into a terminal)',
-  'drscHint.seaShort': 'history lane unreachable: see the guide in Settings → Spirit-Fish Journal',
+  'drscHint.seaShort': 'history lane unavailable: see the guide in Settings → Spirit-Fish Journal',
   'sleep.title': 'deep sleep (thorough sorting)',
   'sleep.desc': 'Unlike a nap, in a deep sleep the fish re-thinks everything recent: which moments belong to one thread, what led to what, and whether two accounts disagree. Uses model quota.',
   'sleep.run': 'Let the fish sleep deeply',
@@ -881,4 +882,3 @@ export function copyOf(lang: string | undefined): Record<CopyKey, string> {
 }
 
 export const COPY_KEYS: readonly CopyKey[] = Object.keys(zh) as CopyKey[];
-
