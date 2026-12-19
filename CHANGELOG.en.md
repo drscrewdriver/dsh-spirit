@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
-## 0.13.136 (2026-12-19)
+## 0.13.136-rc.1 (2026-12-19)
 
 ### Fixed
 
