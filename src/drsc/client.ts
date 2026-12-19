@@ -1,11 +1,15 @@
 /**
- * DRSC（dsh-reference-session-collector）HTTP 客户端。
+ * DRSC（dsh-reference-session-collector）读面客户端：**进程内门面优先，HTTP 回退**。
  *
- * 两条纪律写在这里，不在调用方：
+ * 三条纪律写在这里，不在调用方：
  * 1. **只走它的 API 面，绝不直读它的 db 文件**。跨插件读别人的库文件等于把对方的
  *    内部 schema 变成自己的依赖，对方改表就静默坏在这里。
  * 2. **`redact=1` 是硬要求，不是可选项**。collector 的 `session` 缺省是原文臂，
  *    而本仓的体验条目要与人设文本一起进系统提示与注入帧——取原文臂会把脱敏链绕开。
+ *    门面路径同样恒带 `redact: true`（`sessionDetail` / `search`，见 facade.ts）。
+ * 3. **门面不可用不等于故障**：进程内 `drsReadFacade()` 缺席、未就绪或抛错 ⇒ 照旧走 HTTP；
+ *    宿主 `/api` 的 401 只说明 HTTP 门被认证挡住，不代表 collector 没装/没跑。
+ *    五方法（status/sessionTail/sessionAll/listSessions/search）统一「门面先、HTTP 后」。
  *
  * 包络：`{ ok: true, ... }`；非 2xx / `ok!==true` / 超时 / 非 JSON ⇒ 抛 {@link DrscClientError}，
  * 由调用方按口径处理（历史路整段省略，不是报错给对话）。
@@ -19,6 +23,14 @@
  */
 
 import { SPIRIT_DEFAULTS } from '../contract.js';
+import {
+  adaptSearchHits,
+  adaptSessionRows,
+  adaptSessionSummaries,
+  loadCollectorFacade,
+  type CollectorFacade,
+  type FacadeLoader,
+} from './facade.js';
 
 /** collector API 路径（与其对外声明的字面一致；不跨包 import 常量）。 */
 export const DRSC_API_PATH = '/api/dsh-reference-session-collector';
@@ -128,11 +140,6 @@ function optNum(value: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-function rowsOf(body: Record<string, unknown>, key: string): Record<string, unknown>[] {
-  const raw = body[key];
-  return Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
-}
-
 /** 从包络里挑一个数值字段，兼容 snake_case 与 camelCase 两种写法（不猜语义，只兼容命名）。 */
 function pickNum(body: Record<string, unknown>, ...keys: string[]): number | undefined {
   for (const key of keys) {
@@ -155,15 +162,31 @@ export interface DrscClientOptions {
   /** 注入面（单测）；缺省全局 fetch。 */
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /**
+   * 进程内门面加载器（缺省 {@link loadCollectorFacade}：动态 import collector 的 `drsReadFacade()`）。
+   * 单测可注入假门面；返回 undefined 或抛错 ⇒ 回退 HTTP，异常不抛穿调用链。
+   */
+  facadeLoader?: FacadeLoader;
 }
 
 export class DrscClient {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly facadeLoader: FacadeLoader;
 
   constructor(private readonly options: DrscClientOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? DRSC_DEFAULT_TIMEOUT_MS;
+    this.facadeLoader = options.facadeLoader ?? loadCollectorFacade;
+  }
+
+  /** 取当前活门面；加载器缺席/返回 undefined/抛错 ⇒ undefined（调用方回退 HTTP）。 */
+  private async facade(): Promise<CollectorFacade | undefined> {
+    try {
+      return (await this.facadeLoader()) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private base(): { url: string; hostHeader?: string } {
@@ -212,6 +235,22 @@ export class DrscClient {
 
   /** 可用性与同步状态探测。 */
   async status(): Promise<DrscStatusView> {
+    const facade = await this.facade();
+    if (facade !== undefined) {
+      try {
+        const { total } = facade.listSessions(0, 1);
+        const sessionCount = num(total);
+        // 门面没有 status op：只合成读得到的会话数；segment/schema/lastSyncOk 留未知
+        // （probe 的纪律：未知不当异常，读不到 lastSyncOk 不产 warn）。
+        return {
+          sessionCount,
+          syncing: false,
+          raw: { source: 'facade', sessions: sessionCount },
+        };
+      } catch {
+        /* 门面失败（库已关/未就绪竞态）⇒ 回退 HTTP */
+      }
+    }
     const body = await this.getJson('?op=status');
     const sync = typeof body['last_sync'] === 'object' && body['last_sync'] !== null
       ? body['last_sync'] as Record<string, unknown>
@@ -235,8 +274,18 @@ export class DrscClient {
    * 两端语义相反，最容易被误读成"空"。
    */
   async sessionTail(sessionId: string, tail: number): Promise<DrscSessionRow[]> {
+    const size = Math.max(1, Math.floor(tail));
+    const facade = await this.facade();
+    if (facade !== undefined) {
+      try {
+        const { rows } = facade.sessionDetail(sessionId, { tail: size, redact: true });
+        return adaptSessionRows(rows);
+      } catch {
+        /* 门面失败 ⇒ HTTP 回退 */
+      }
+    }
     const body = await this.getJson(
-      `?op=session&session=${encodeURIComponent(sessionId)}&tail=${Math.max(1, Math.floor(tail))}&redact=1`,
+      `?op=session&session=${encodeURIComponent(sessionId)}&tail=${size}&redact=1`,
     );
     return parseSessionRows(body);
   }
@@ -249,6 +298,15 @@ export class DrscClient {
    * 大会话会一次性把整段正文搬进内存。需要热路径取内容就用 {@link sessionTail}。
    */
   async sessionAll(sessionId: string): Promise<DrscSessionRow[]> {
+    const facade = await this.facade();
+    if (facade !== undefined) {
+      try {
+        const { rows } = facade.sessionDetail(sessionId, { redact: true });
+        return adaptSessionRows(rows);
+      } catch {
+        /* 门面失败 ⇒ HTTP 回退 */
+      }
+    }
     const body = await this.getJson(`?op=session&session=${encodeURIComponent(sessionId)}&redact=1`);
     return parseSessionRows(body);
   }
@@ -264,51 +322,40 @@ export class DrscClient {
     offset: number,
     limit: number,
   ): Promise<{ total: number; rows: DrscSessionSummary[] }> {
-    const body = await this.getJson(
-      `?op=sessions&offset=${Math.max(0, Math.floor(offset))}&limit=${Math.max(1, Math.min(500, Math.floor(limit)))}&redact=1`,
-    );
-    return {
-      total: num(body['total']),
-      rows: rowsOf(body, 'rows').map((r) => ({
-        sessionId: String(r['session_id'] ?? r['sessionId'] ?? ''),
-        title: String(r['title'] ?? ''),
-        cwd: String(r['cwd'] ?? ''),
-        eventCount: num(r['event_count']),
-        turnCount: num(r['turn_count']),
-        lastTimeMs: num(r['last_time_ms']),
-      })),
-    };
+    const from = Math.max(0, Math.floor(offset));
+    const size = Math.max(1, Math.min(500, Math.floor(limit)));
+    const facade = await this.facade();
+    if (facade !== undefined) {
+      try {
+        return adaptSessionSummaries(facade.listSessions(from, size));
+      } catch {
+        /* 门面失败 ⇒ HTTP 回退 */
+      }
+    }
+    const body = await this.getJson(`?op=sessions&offset=${from}&limit=${size}&redact=1`);
+    return adaptSessionSummaries(body);
   }
 
   /** 全文检索面：`op=search&q=&limit=&redact=1`。 */
   async search(query: string, limit: number): Promise<DrscSearchHit[]> {
+    const size = Math.max(1, Math.floor(limit));
+    const facade = await this.facade();
+    if (facade !== undefined) {
+      try {
+        return adaptSearchHits(facade.search(query, { limit: size, redact: true }).hits);
+      } catch {
+        /* 门面失败 ⇒ HTTP 回退 */
+      }
+    }
     const body = await this.getJson(
-      `?op=search&q=${encodeURIComponent(query)}&limit=${Math.max(1, Math.floor(limit))}&redact=1`,
+      `?op=search&q=${encodeURIComponent(query)}&limit=${size}&redact=1`,
     );
-    return rowsOf(body, 'hits').map((h) => ({
-      sessionId: String(h['session_id'] ?? h['sessionId'] ?? ''),
-      seq: num(h['seq']),
-      kind: String(h['kind'] ?? ''),
-      rank: num(h['rank']),
-      snippet: String(h['snippet'] ?? ''),
-      timeMs: num(h['time']),
-      onSurface: num(h['on_surface']),
-      turn: num(h['turn']),
-    }));
+    return adaptSearchHits(body['hits']);
   }
 }
 
 /** `op=session` 包络 → 行数组（`session:null` = 无此会话 ⇒ 空数组，不是错误）。 */
 function parseSessionRows(body: Record<string, unknown>): DrscSessionRow[] {
   if (body['session'] === null || body['session'] === undefined) return [];
-  return rowsOf(body, 'rows').map((r) => ({
-    seq: num(r['seq']),
-    turn: num(r['turn']),
-    step: num(r['step']),
-    kind: String(r['kind'] ?? ''),
-    role: String(r['role'] ?? ''),
-    time: num(r['time']),
-    text: String(r['text'] ?? ''),
-    onSurface: optNum(r['on_surface'] ?? r['onSurface']),
-  }));
+  return adaptSessionRows(body['rows']);
 }
