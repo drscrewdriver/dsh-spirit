@@ -215,6 +215,13 @@ describe('task_7.3 / 7.3b 解耦与不越界', () => {
         expect(body).toContain('dsh plugin add dsh-reference-session-collector');
         continue;
       }
+      // v0.13.136：进程内只读门面的唯一合法 import 面（collector 0.2.5+ 的 drsReadFacade）。
+      // 它仍是公开读面（同 HTTP 字段），不许出现子路径/内部模块或库文件名。
+      if (file === '../src/drsc/facade.ts') {
+        expect(body).toContain('drsReadFacade');
+        expect(body).not.toMatch(/dsh-reference-session-collector\/(?:lib|src|dist)|projection\.db|sqlite/u);
+        continue;
+      }
       expect(body, file).toContain('/api/dsh-reference-session-collector');
     }
   });

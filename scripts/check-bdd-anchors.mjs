@@ -7,7 +7,7 @@
  * 一套实现处处可跑，且不会被 runner 的收集规则差异悄悄跳过。
  *
  * 四组断言：
- *   1 manifest 与 src 目录 1:1，切片版本号连续、无重复、rc 号唯一；
+ *   1 manifest 与 src 目录 1:1（新增只能追加在末尾），切片版本号连续、无重复、rc 号唯一；
  *   2 每个镜像存在且结构合法（@bdd-source / @bdd-hash / ≥1 @bdd-anchor / Feature / Scenario）；
  *   3 镜像的 @bdd-source 指向真实存在的 src，且与 manifest 映射一致；
  *   4 bdd/ 下没有 manifest 之外的孤儿镜像。
@@ -74,9 +74,19 @@ const rel = (p) => relative(ROOT, p).split('\\').join('/');
 check('manifest 与 src 目录 1:1，且版本号连续无重复', () => {
   const srcs = sourceFiles();
   assert(slices.length > 0, 'manifest has no slices');
+  // 集合 1:1（无缺、无多、无重复）。*不*要求整表与路径排序逐位相等：
+  // 初始切片按路径排序生成，但 run 期间新增的 src 只能追加在末尾并领取下一个版本号——
+  // 若插入排序位，既有 published 切片会被挤到别的版本上，历史映射就被改写。
+  // 版本连续性仍在下面按 manifest 顺序校验（追加一片 = patch + 1）。
+  const listed = slices.map((s) => s.src);
+  const listedSet = new Set(listed);
+  const srcSet = new Set(srcs);
+  const dup = listed.filter((s, i) => listed.indexOf(s) !== i);
+  const missing = srcs.filter((s) => !listedSet.has(s));
+  const extra = listed.filter((s) => !srcSet.has(s));
   assert(
-    slices.map((s) => s.src).join('\n') === srcs.join('\n'),
-    `manifest 切片顺序与 src 清单不一致（manifest ${slices.length} / src ${srcs.length}）`,
+    dup.length === 0 && missing.length === 0 && extra.length === 0,
+    `manifest 与 src 清单必须 1:1（重复 ${dup.join(', ') || '无'}；缺 ${missing.join(', ') || '无'}；多 ${extra.join(', ') || '无'}）`,
   );
   assert(slices.length === manifest.totalSlices, `totalSlices ${manifest.totalSlices} != ${slices.length}`);
   assert(slices[0].version === manifest.from, `from ${manifest.from} != 首片 ${slices[0].version}`);

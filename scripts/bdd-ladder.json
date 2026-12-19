@@ -5,8 +5,8 @@
   "package": "dsh-spirit",
   "baseVersion": "0.13.15",
   "from": "0.13.16",
-  "to": "0.13.135",
-  "totalSlices": 120,
+  "to": "0.13.136",
+  "totalSlices": 121,
   "versionFiles": [
     "package.json",
     "dsh.plugin.json",
@@ -1464,6 +1464,18 @@
       "published": {
         "rc": true,
         "release": true
+      }
+    },
+    {
+      "index": 121,
+      "src": "src/drsc/facade.ts",
+      "mirror": "bdd/drsc/facade.feature",
+      "version": "0.13.136",
+      "rcVersion": "0.13.136-rc.1",
+      "type": "B",
+      "published": {
+        "rc": false,
+        "release": false
       }
     }
   ],
