@@ -1474,8 +1474,8 @@
       "rcVersion": "0.13.136-rc.1",
       "type": "B",
       "published": {
-        "rc": false,
-        "release": false
+        "rc": true,
+        "release": true
       }
     }
   ],
