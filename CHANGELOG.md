@@ -2,6 +2,18 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.138 — 2026-12-25
+
+### 修正
+
+- **spirit #5：宿主认证开启时 prime-memory 的 `graph-preview` 返回 HTTP 401，主人档案同步被整段跳过。** 根因与 0.13.136 的 DRSC #2 同源：prime-memory 的 HTTP 面挂在宿主 `/api` 认证之后，插件拿不到宿主凭据，401 在 prime-memory 自己的 `apiFence` 之前就返回；`PrimeClient.post()` 只走 HTTP，`OwnerSyncService` 把 401 误记为「不可达」。
+  - **上游数据面（dsh-prime-memory ≥0.37.0）：** 新增进程内只读门面 `primeReadFacade()`（`PrimeReadFacade` 白名单四方法：`graphPreview` / `graphSearch` / `graphNodeGet` / `embeddingStateGet`，全部复用同一份端点 deps 与 `handleEndpoint`），在 `registerMemoryRpc` 内用独立 `ctx.effect` 发布/清理，不依赖 `webServer` 存在或路由注册成功；清理只清自己这个实例，旧实例不得清掉新实例。见 dsh-prime-memory 0.37.0 changelog。
+  - **spirit 门面加载器（新增 `src/prime/facade.ts`，BDD 切片 123）：** 动态 `import('dsh-prime-memory')` 读取 `primeReadFacade()`；只有模块缺失（`ERR_MODULE_NOT_FOUND` / `MODULE_NOT_FOUND`）负记忆化；模块在但无导出或门面返回 `undefined` 不记忆、下次重试；其它 import 错误原样抛出由 client 回退 HTTP。
+  - **PrimeClient 门面优先（`src/prime/client.ts`）：** 四个读 op（`graph-preview` / `graph-search` / `graph-node-get` / `embedding-state-get`）先走门面，返回值直接作为 `value` 不经 HTTP 信封；门面缺席、返回非对象、加载器或门面方法抛错一律回落既有 HTTP 路径且不抛穿。`PrimeClientError` 新增 `kind: 'unreachable' | 'http' | 'protocol'` 与 `status?`，原消息字面逐字保留。
+  - **401 日志分流（`src/prime/sync.ts`）：** `PrimeClientError.status === 401` 时日志追加「宿主认证挡住 HTTP；升级 dsh-prime-memory 启用进程内门面」；`ok:true, updated:false, reason:'prime-absent'`、旧同步段保留、probe 缓存语义不变。
+  - **依赖声明：** `package.json` 新增 optional peer `dsh-prime-memory`（`>=0.37.0 <0.5.0-0`，`peerDependenciesMeta.optional=true`）。
+  - **断言：** spirit `tests/prime-facade.test.ts` 7 例（门面优先四方法不触 fetch、undefined/非对象回退、加载器与门面抛错回退、缺失负记忆化与 undefined/无导出重试、默认 loader 缺失不崩、错误分类、401 日志分流与旧段保留）；上游 `tests/read-facade.test.ts` 4 例（注册前 undefined、四方法同 `handleEndpoint` deep-equal、dispose 后 undefined、无 webServer/注册抛错仍发布、新实例不被旧清理清掉、无任意 invoke）。
+
 ## 0.13.137 — 2026-12-25
 
 ### 修正
@@ -13,17 +25,17 @@
   - **等价与实测：** `tests/session-digest-plan.test.ts` 固定语料（等值重复、前缀 ≥0.8、Jaccard ≥0.85、近似长句、长度 <20、跨会话同句、无 session、知识性过滤）下新旧会话档写入行逐字段相同；`tests/align-digest-async.test.ts` 覆盖单飞 / 合并 rerun、dispose、错误隔离与 2000 条语料基准：yieldNow 59 次、总耗时约 668ms、5ms 心跳最大停顿 13.7ms、各阶段单次同步段 ≤8.1ms（旧同步路径在报告机阻塞 7.4~16.6s）。
   - **阶梯：** 新增 `src/prime/align-digest.ts` 对应 BDD 切片 122（`bdd/prime/align-digest.feature`，0.13.137）。
 
-## 0.13.137 — 2026-12-19
+## 0.13.136 — 2026-12-19
 
 ### 修正
 
 - **spirit #2：DRSC 探测 401 假故障与历史路禁用。** 根因：collector 的 HTTP 面挂在宿主 `/api` 之后，宿主开启认证时插件请求收到 401，探针据此判 `warn`，历史路（recallHistory 的 DRSC 臂）随之整段停用——**库其实在跑，只是 HTTP 门被认证挡住**。
   - **数据面：进程内门面优先（`src/drsc/facade.ts` + `src/drsc/client.ts`）。** `DrscClient` 新增 `facadeLoader` 选项，默认动态 `import('dsh-reference-session-collector')` 取 collector ≥0.2.5 的 `drsReadFacade()`（按进程缓存；包缺席负记忆化，`drsReadFacade()===undefined` 不记忆、下次重试）。`status` / `sessionTail` / `sessionAll` / `listSessions` / `search` 五方法门面优先；门面缺席、返回 `undefined` 或抛错 ⇒ 回退既有 HTTP 路径，异常不抛穿调用链。HTTP 与门面共用同一份行形状适配器（字段映射逐字一致），门面路径的 `sessionDetail` / `search` 恒带 `redact:true`（原文臂会绕开脱敏链）。
   - **探测：`status()` 门面合成。** 门面可用时 `sessionCount=listSessions(0,1).total`，`segmentCount` / `schemaVersion` / `lastSyncOk` 留未知（不当异常）；`DrscProbe` 见门面活即 `verdict=ok`，未知的 `lastSyncOk` 不产 `warn`。`probe.ts` / `history.ts` 零改动。
-  - **文案：401 与不可达分流（`client/src/copy.ts` zh/en）。** `drscHint.title` / `drscHint.seaShort` 中性化为「历史检索暂不可用」；`drscHint.guide` 明说 HTTP 401 表示参考会话库已在运行、是宿主 `/api` 认证挡住了旧版 HTTP 直连，升级到 0.13.137 走进程内门面即可恢复，不必重装或重启；只有不可达或超时才查安装（保留可复制的 `dsh plugin add dsh-reference-session-collector`）。面板不再把 401 一律说成「参考会话库没在跑」。
+  - **文案：401 与不可达分流（`client/src/copy.ts` zh/en）。** `drscHint.title` / `drscHint.seaShort` 中性化为「历史检索暂不可用」；`drscHint.guide` 明说 HTTP 401 表示参考会话库已在运行、是宿主 `/api` 认证挡住了旧版 HTTP 直连，升级到 0.13.136 走进程内门面即可恢复，不必重装或重启；只有不可达或超时才查安装（保留可复制的 `dsh plugin add dsh-reference-session-collector`）。面板不再把 401 一律说成「参考会话库没在跑」。
   - **依赖声明：** `package.json` 的 `peerDependencies` 增加 `dsh-reference-session-collector`（`>=0.2.5 <0.4.0-0`，`optional`，免缺席安装告警）。
   - **断言：** `tests/drsc-facade.test.ts` 七例（门面优先五方法不触 fetch、`undefined` 回退、加载器/门面抛错回退、redact 贯穿、HTTP↔门面行映射逐字段相等、负记忆化与 undefined 不记忆、`DrscProbe` 门面活 ⇒ `ok` 且 `lastSyncOk` 未知不产 `warn`）；`tests/client-copy.test.ts` 增文案分流钉死断言（zh/en 的 401 / 已在运行 / 不可达 / 可复制命令字面）。既有 `drsc-client` / `drsc-degrade` / `drsc` / `gates` / `client-copy` 全绿。
-  - **阶梯：** 新增 `src/drsc/facade.ts` 对应 BDD 切片 121（`bdd/drsc/facade.feature`，0.13.137）；`check-bdd-anchors` 对新增 src 改为「集合 1:1 + 只能追加在末尾」（历史切片版本映射不可被新文件插入而改写）。
+  - **阶梯：** 新增 `src/drsc/facade.ts` 对应 BDD 切片 121（`bdd/drsc/facade.feature`，0.13.136）；`check-bdd-anchors` 对新增 src 改为「集合 1:1 + 只能追加在末尾」（历史切片版本映射不可被新文件插入而改写）。
 
 ## 0.13.135 — 2026-12-14
 

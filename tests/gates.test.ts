@@ -183,12 +183,29 @@ describe('task_7.3 / 7.3b 解耦与不越界', () => {
     // 包引用与库直读仍是硬禁（那是把对方内部 schema 当自己依赖的开始）。
     // v0.8.18 边界变更（用户明确授权）：生涯提取需要**预先总结** L1 流程记忆，
     // 库直读收口到唯一文件 `../src/prime/l1-source.ts`（只读、表不在就空），其它处仍硬禁。
-    const hardBan = ['dsh-prime-memory', '~/.dsh/memory'];
     const ALLOW_L1_SOURCE = '../src/prime/l1-source.ts';
+    const ALLOW_PRIME_FACADE = '../src/prime/facade.ts';
+    const ALLOW_PRIME_SYNC_HINT = '../src/prime/sync.ts';
+    const PRIME_PKG = 'dsh-prime-memory';
     const offenders: string[] = [];
     const endpointUsers: string[] = [];
     for (const { file, code } of readSources()) {
-      for (const needle of hardBan) if (code.includes(needle) && file !== ALLOW_L1_SOURCE) offenders.push(`${file} → ${needle}`);
+      if (code.includes('~/.dsh/memory') && file !== ALLOW_L1_SOURCE) offenders.push(`${file} → ~/.dsh/memory`);
+      if (code.includes(PRIME_PKG)) {
+        if (file === ALLOW_PRIME_FACADE) {
+          // v0.13.138（issue #5）：prime-memory 只读门面唯一合法 import 面，与 DRSC facade 同纪律。
+          // 只许公开的 primeReadFacade()，不许子路径/内部模块/库文件名。
+          expect(code).toContain('primeReadFacade');
+          expect(code).not.toMatch(/dsh-prime-memory\/(?:lib|src|dist)|memory\.db/u);
+        } else if (file === ALLOW_PRIME_SYNC_HINT) {
+          // 唯一合法文案例外：401 分流提示必须报出包名让用户升级；不是读路径。
+          const at = code.indexOf(PRIME_PKG);
+          expect(code.slice(Math.max(0, at - 24), at + PRIME_PKG.length + 24)).toContain('升级 dsh-prime-memory 启用进程内门面');
+          expect(code).not.toMatch(/dsh-prime-memory\/(?:lib|src|dist)|memory\.db/u);
+        } else if (file !== ALLOW_L1_SOURCE) {
+          offenders.push(`${file} → ${PRIME_PKG}`);
+        }
+      }
       if (code.includes('dsh-memory/') && file !== '../src/prime/client.ts') endpointUsers.push(file);
     }
     expect(offenders).toEqual([]);

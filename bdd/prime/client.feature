@@ -1,11 +1,11 @@
 # @bdd-source: src/prime/client.ts
 # @bdd-anchor: PRIME_RPC_ROUTE
 # @bdd-anchor: PRIME_PERSON_LIMIT
+# @bdd-anchor: PrimeClientErrorKind
 # @bdd-anchor: PrimeClientError
 # @bdd-anchor: PrimePersonNode
 # @bdd-anchor: PrimeClientOptions
-# @bdd-anchor: PrimeClient
-# @bdd-hash: c53f725c9dc4
+# @bdd-hash: 5ed8e4c354c5
 
 Feature: prime/client
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: prime/client
 
   Scenario: 【现状】prime/client 的导出面与锚点一致
     Given 源码文件 "src/prime/client.ts" 存在于当前工作树
-    And 其导出面包含 `PRIME_RPC_ROUTE`、`PRIME_PERSON_LIMIT`、`PrimeClientError`、`PrimePersonNode`、`PrimeClientOptions`、`PrimeClient`
+    And 其导出面包含 `PRIME_RPC_ROUTE`、`PRIME_PERSON_LIMIT`、`PrimeClientErrorKind`、`PrimeClientError`、`PrimePersonNode`、`PrimeClientOptions`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/prime/client.feature 的锚点与源码导出一一对应
 

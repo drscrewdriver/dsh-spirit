@@ -5,8 +5,8 @@
   "package": "dsh-spirit",
   "baseVersion": "0.13.15",
   "from": "0.13.16",
-  "to": "0.13.137",
-  "totalSlices": 122,
+  "to": "0.13.138",
+  "totalSlices": 123,
   "versionFiles": [
     "package.json",
     "dsh.plugin.json",
@@ -1489,11 +1489,21 @@
         "rc": true,
         "release": true
       }
+    },
+    {
+      "index": 123,
+      "src": "src/prime/facade.ts",
+      "mirror": "bdd/prime/facade.feature",
+      "version": "0.13.138",
+      "rcVersion": "0.13.138-rc.1",
+      "type": "B",
+      "published": {
+        "rc": false,
+        "release": false
+      }
     }
   ],
   "versionMentions": [
-    "CHANGELOG.en.md",
-    "CHANGELOG.md",
     "src/contract.ts"
   ]
 }

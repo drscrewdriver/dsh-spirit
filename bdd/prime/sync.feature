@@ -5,7 +5,7 @@
 # @bdd-anchor: PrimeStatus
 # @bdd-anchor: SyncOutcome
 # @bdd-anchor: renderOwnerSyncText
-# @bdd-hash: cc070235ebe4
+# @bdd-hash: 857271d56ec9
 
 Feature: prime/sync
   作为本仓维护者

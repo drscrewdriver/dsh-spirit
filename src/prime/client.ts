@@ -11,6 +11,7 @@
  */
 
 import { resolveDrscBaseUrl } from '../drsc/client.js';
+import { loadPrimeFacade, type PrimeFacade, type PrimeFacadeLoader } from './facade.js';
 
 /** prime 的 RPC 路由前缀（与实测字面一致；不跨包 import 常量）。 */
 export const PRIME_RPC_ROUTE = '/dsh-memory/rpc';
@@ -19,10 +20,16 @@ export const PRIME_RPC_ROUTE = '/dsh-memory/rpc';
 export const PRIME_PERSON_LIMIT = 8;
 
 /** prime 缺席 / 超时 / 包络破损。调用方据此跳过同步（不覆盖旧段）。 */
+export type PrimeClientErrorKind = 'unreachable' | 'http' | 'protocol';
+
 export class PrimeClientError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  readonly kind: PrimeClientErrorKind;
+  readonly status?: number;
+  constructor(message: string, options?: { cause?: unknown; kind?: PrimeClientErrorKind; status?: number }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrimeClientError';
+    this.kind = options?.kind ?? 'unreachable';
+    if (options?.status !== undefined) this.status = options.status;
   }
 }
 
@@ -42,14 +49,18 @@ export interface PrimeClientOptions {
   /** 注入面（单测与工装）；缺省全局 fetch。 */
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** 进程内只读门面加载器（缺省 loadPrimeFacade：动态 import dsh-prime-memory 的 primeReadFacade）。 */
+  facadeLoader?: PrimeFacadeLoader;
 }
 
 export class PrimeClient {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly facadeLoader: PrimeFacadeLoader;
 
   constructor(private readonly options: PrimeClientOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.facadeLoader = options.facadeLoader ?? loadPrimeFacade;
     // loopback 正常 <10ms；沿用 drsc 的 5s 天花板，冷启动不该拖死定时器回调。
     this.timeoutMs = options.timeoutMs ?? 5_000;
   }
@@ -62,6 +73,28 @@ export class PrimeClient {
   }
 
   private async post(op: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const facadeMethod: keyof PrimeFacade | undefined =
+      op === 'graph-preview' ? 'graphPreview'
+        : op === 'graph-search' ? 'graphSearch'
+          : op === 'graph-node-get' ? 'graphNodeGet'
+            : op === 'embedding-state-get' ? 'embeddingStateGet'
+              : undefined;
+    if (facadeMethod !== undefined) {
+      let facade: PrimeFacade | undefined;
+      try {
+        facade = await this.facadeLoader();
+      } catch {
+        facade = undefined;
+      }
+      if (facade !== undefined && typeof facade[facadeMethod] === 'function') {
+        try {
+          const value = await facade[facadeMethod](payload);
+          if (typeof value === 'object' && value !== null) return value as Record<string, unknown>;
+        } catch {
+          /* 门面抛错 ⇒ 回落既有 HTTP 路径，不抛穿 */
+        }
+      }
+    }
     const { url, hostHeader } = this.base();
     let response: Response;
     try {
@@ -72,20 +105,20 @@ export class PrimeClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
-      throw new PrimeClientError(`prime-memory 不可达(${op})`, { cause: err });
+      throw new PrimeClientError(`prime-memory 不可达(${op})`, { cause: err, kind: 'unreachable' });
     }
-    if (!response.ok) throw new PrimeClientError(`prime-memory HTTP ${response.status}(${op})`);
+    if (!response.ok) throw new PrimeClientError(`prime-memory HTTP ${response.status}(${op})`, { kind: 'http', status: response.status });
     let body: unknown;
     try {
       body = await response.json();
     } catch (err) {
-      throw new PrimeClientError(`prime-memory 响应非 JSON(${op})`, { cause: err });
+      throw new PrimeClientError(`prime-memory 响应非 JSON(${op})`, { cause: err, kind: 'protocol' });
     }
     if (typeof body !== 'object' || body === null || (body as { ok?: unknown }).ok !== true) {
-      throw new PrimeClientError(`prime-memory 包络异常(${op})`);
+      throw new PrimeClientError(`prime-memory 包络异常(${op})`, { kind: 'protocol' });
     }
     const value = (body as { value?: unknown }).value;
-    if (typeof value !== 'object' || value === null) throw new PrimeClientError(`prime-memory 响应缺 value(${op})`);
+    if (typeof value !== 'object' || value === null) throw new PrimeClientError(`prime-memory 响应缺 value(${op})`, { kind: 'protocol' });
     return value as Record<string, unknown>;
   }
 

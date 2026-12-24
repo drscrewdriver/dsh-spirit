@@ -15,7 +15,7 @@ import type { SpiritConfig } from '../contract.js';
 import type { MinimalLogger } from '../persona/store.js';
 import type { OwnerProfileRow, OwnerSyncMeta } from '../store/owner.js';
 import type { OwnerProfileStore } from '../store/owner.js';
-import type { PrimeClient, PrimePersonNode } from './client.js';
+import { PrimeClientError, type PrimeClient, type PrimePersonNode } from './client.js';
 
 /** 同步段单条字符顶（档案预算 400B 约容五行，单条再长就是灌水面）。 */
 export const OWNER_SYNC_LINE_MAX = 120;
@@ -124,7 +124,10 @@ export class OwnerSyncService {
     } catch (err) {
       // 缺席不是事故：静默跳过 + 一行 info，状态行由 probe() 说话
       this.probeCache = { status: 'absent', at };
-      this.deps.logger.info(`[spirit] 主人档案同步跳过（prime-memory 不可达）：${err instanceof Error ? err.message : String(err)}`);
+      const hint = err instanceof PrimeClientError && err.status === 401
+        ? '（宿主认证挡住 HTTP；升级 dsh-prime-memory 启用进程内门面）'
+        : '';
+      this.deps.logger.info(`[spirit] 主人档案同步跳过（prime-memory 不可达）：${err instanceof Error ? err.message : String(err)}${hint}`);
       return { ok: true, updated: false, reason: 'prime-absent' };
     }
     const text = renderOwnerSyncText(nodes);
