@@ -48,7 +48,7 @@ import { OntologyWatcher } from './ontology/watcher.js';
 import { OntologyExtractor } from './ontology/extractor.js';
 import { ingestL1 } from './prime/l1-ingest.js';
 import { L1BackfillRunner } from './prime/l1-backfill.js';
-import { buildSessionDigests, summarizeSessionDigests } from './prime/session-digest.js';
+import { createAlignDigestRunner } from './prime/align-digest.js';
 import { resolveWorkspaceId } from './ontology/workspace.js';
 import { TransactionWatcher } from './transaction/watcher.js';
 import { TxnCollector } from './transaction/collector.js';
@@ -62,12 +62,11 @@ import { EchoLog, parseEchoSegments, previewOfEcho, splitEchoEntries } from './e
 import { resolveEntryTimes, titleOfEntries } from './echo-times.js';
 import { backfillEchoText } from './echo/text-backfill.js';
 import { backfillEchoRefs } from './echo/refs-backfill.js';
-import { summarizeProcedural } from './prime/distill-summary.js';
-import { buildDigests, readDigests } from './prime/distill-digest.js';
-import { searchL1Records, loadL1Entities, searchL1WarmRows, type L1WarmthRow } from './prime/l1-source.js';
+import { readDigests } from './prime/distill-digest.js';
+import { searchL1WarmRows, type L1WarmthRow } from './prime/l1-source.js';
 import { toWarmItems } from './prime/l1-warmth.js';
 import { WARM_LOOKBACK_CACHE_MS, WARM_LOOKBACK_DAYS, commitWarmInject, createWarmPickState, pickWarmForCard } from './prime/warm-pick.js';
-import { buildEntityAliases, buildEntityLinks, ensureEntityAliases, linkKnowledgeRecords, resolveEntityId } from './prime/entity-align.js';
+import { ensureEntityAliases, resolveEntityId } from './prime/entity-align.js';
 import { searchAll } from './search/all.js';
 import { describeSearchIndex, ensureSearchIndex } from './search/index.js';
 import { loadRecordDetail } from './search/detail-records.js';
@@ -291,6 +290,8 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
   };
   /** 蒸馏默认路由：运行时覆盖（面板选的）优先于宿主默认。配合 resolveDistillRoute 的“cfg.pin > defaultModel”形成 pin>覆盖>默认 三级。 */
   const distillDefaultModel = (): DistillRoute | undefined => readRuntimeRoute(db) ?? readHostDefault();
+  /** 生涯流程档 runner（#4）：启动/日更/长觉/重建/手动刷新共享单飞队列与分片让出。 */
+  const alignDigestRunner = createAlignDigestRunner({ db, logger });
   const sleep = new RuminateRunner({
     db: () => db,
     store,
@@ -306,7 +307,7 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     // 但只在长觉 run 时调用，届时已就绪。关轨 ⇒ 空数组（长觉照旧只吃体验条目）。
     recentTxnForPrompt: () => (eff().txn.enabled ? txnStore.listRecent(12).map((t) => t.cardLine) : []),
     // 睡眠完成后总结 L1 → 生涯流程档（v0.8.24）：长觉跑完顺手刷三档，失败不影响睡眠结果
-    onComplete: () => { alignAndDigest(); },
+    onComplete: () => { void alignDigestRunner.run('post-ruminate'); },
   });
   // 事务轨（Phase 3）：与情绪轨并行的第二条线。采集是旁路（见 hooks/txn-observe.ts），跑模型只由
   // 攒批触发——绝不进 pre-step 串行链，也绝不每轮同步调用；关时整条休眠（零落库）。
@@ -322,11 +323,7 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     run: (dryRun) => {
       if (dryRun) return { total: 0, tasks: 0, deliveries: 0, entities: 0, links: 0, refs: 0, knowledge: 0 };
       const result = ingestL1({ db: () => db, ontology: ontologyStore, txn: txnStore, logger }, { days: 0, limit: 2000 });
-      try {
-        alignAndDigest();
-      } catch (err) {
-        logger.warn(`重建后流程档重算失败（已忽略）：${err instanceof Error ? err.message : String(err)}`);
-      }
+      void alignDigestRunner.run('backfill');
       return result;
     },
     logger,
@@ -617,7 +614,7 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
       }
       return { entity, ...(entityId === undefined ? {} : { entityId }), digests, knowledgeRefs };
     },
-    runDistillDigest: () => alignAndDigest(),
+    runDistillDigest: () => alignDigestRunner.run('manual'),
     // 编年暖通路（v0.10）：上游 L1 取料 → 温度（priority + 自身引用计数）。
     //
     // 三条纪律都在这里兑现：
@@ -833,57 +830,21 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
   };
   runEchoRefsBackfill();
 
-  // 生涯流程预总结（v0.8.18）：启动后错峰一次（读上游 L1 的流程性记录 → 三档落 spirit 库）。
-  // 知识性归上游：这里只取 work_task/episodic，知识行只建 entity_record_ref（不存正文）。
-  const alignAndDigest = (): { week: number; month: number; milestones: number; weekCount: number; knowledgeCount: number; entities: number; links: number; sessions: number; merged: number } => {
-    // v0.8.25：先按会话重组流程档（会话内 + 跨会话去重），week/month 再基于会话档聚合。
-    const session = buildSessionDigests(db, { days: 0, limit: 2000 });
-    const build = buildDigests(db, (opts) => summarizeProcedural(opts), {
-      summarizeSessions: (opts) => summarizeSessionDigests(db, opts),
-    });
-    const aliases = buildEntityAliases(db);
-    const align = buildEntityLinks(db, loadL1Entities());
-    const refs = linkKnowledgeRecords(db, searchL1Records({ days: 30, limit: 200 }));
-    return {
-      week: build.week === undefined ? 0 : 1,
-      month: build.month === undefined ? 0 : 1,
-      milestones: build.milestones,
-      weekCount: build.weekCount,
-      knowledgeCount: build.knowledgeCount,
-      entities: aliases,
-      links: align.links + refs,
-      sessions: session.sessions,
-      merged: session.merged,
-    };
-  };
+  // 生涯流程预总结（v0.8.18）：启动后错峰一次；执行体在 align-digest runner 内分片让出。
   const runProceduralDigest = (): void => {
-    const timer = setTimeout(() => {
-      try {
-        const result = alignAndDigest();
-        if (result.weekCount > 0 || result.milestones > 0) {
-          logger.info(`生涯流程档：会话 ${result.sessions}（合并重复 ${result.merged}）· week ${result.weekCount} 条 · 里程碑新增 ${result.milestones} · 知识性 ${result.knowledgeCount} 条归上游 · 对齐 alias ${result.entities}/link ${result.links}`);
-        }
-      } catch (err) {
-        logger.warn(`生涯流程预总结失败（已忽略）：${err instanceof Error ? err.message : String(err)}`);
-      }
-    }, 25_000);
+    const timer = setTimeout(() => { void alignDigestRunner.run('startup'); }, 25_000);
     (timer as { unref?: () => void }).unref?.();
   };
   runProceduralDigest();
 
-  // 每日重算（v0.8.18）：流程档滚动窗口需要每天推进；失败只告警不阻断。
+  // 每日重算（v0.8.18）：定时器只触发；日志/异常由 runner 内部按触发来源处理。
   ctx.effect(() => {
-    const timer = setInterval(() => {
-      try {
-        const result = alignAndDigest();
-        if (result.weekCount > 0) logger.info(`生涯流程档（日更）：week ${result.weekCount} · 里程碑新增 ${result.milestones}`);
-      } catch (err) {
-        logger.warn(`生涯流程档日更失败（已忽略）：${err instanceof Error ? err.message : String(err)}`);
-      }
-    }, 24 * 60 * 60 * 1000);
+    const timer = setInterval(() => { void alignDigestRunner.run('daily'); }, 24 * 60 * 60 * 1000);
     (timer as { unref?: () => void }).unref?.();
     return () => clearInterval(timer);
   });
+  // teardown：断掉在飞分片并清 rerun。
+  ctx.effect(() => () => { alignDigestRunner.dispose(); });
 
   ctx.on('agent/disposed', (payload) => {
     const id = (payload as { agent?: { id?: unknown } }).agent?.id;
@@ -976,4 +937,3 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     `[spirit] 已装载 entry=${SPIRIT_ENTRY_ID} 存储=${db ? 'sqlite' : '内存降级'} 历史路=${client ? '开（待探测）' : '关'} section=${caps.systemPromptSection ? '可用' : '不可用'}`,
   );
 }
-

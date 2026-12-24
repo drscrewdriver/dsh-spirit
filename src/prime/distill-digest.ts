@@ -132,6 +132,104 @@ export interface BuildDigestsResult {
   available: boolean;
 }
 
+/** 纯内存的 week/month 写入计划。 */
+export interface DigestWritePlan {
+  tier: 'week' | 'month';
+  periodKey: string;
+  windowDays: number;
+  summary: ProceduralSummary;
+  entities: string[];
+}
+
+/** 纯内存的里程碑写入计划。 */
+export interface MilestoneWritePlan {
+  recordId: string;
+  text: string;
+  count: number;
+  entities: string[];
+}
+
+export interface DistillDigestPlan {
+  available: boolean;
+  now: number;
+  week?: DigestWritePlan;
+  month?: DigestWritePlan;
+  milestones: MilestoneWritePlan[];
+  weekCount: number;
+  knowledgeCount: number;
+}
+
+/** 用已算好的 week/month 摘要收口三档计划（里程碑/实体匹配在此完成，纯只读）。 */
+export function planDigestsFromSummaries(
+  db: DatabaseSync | null | undefined,
+  weekSummary: ProceduralSummary,
+  monthSummary: ProceduralSummary,
+  opts: { now?: number; milestoneLimit?: number; dbPath?: string } = {},
+): DistillDigestPlan {
+  const now = opts.now ?? Date.now();
+  const base = { available: false, now, milestones: [], weekCount: 0, knowledgeCount: 0 } satisfies DistillDigestPlan;
+  if (db === null || db === undefined) return base;
+  if (!weekSummary.available && !monthSummary.available) return base;
+  const aliasIndex = loadAliasIndex(db);
+  const entitiesOf = (summary: ProceduralSummary): string[] => matchEntitiesWithIndex(aliasIndex, summary.lines.map((line) => `${line.type} ${line.text}`).join('\n'), 12);
+  const plan: DistillDigestPlan = {
+    available: true,
+    now,
+    week: { tier: 'week', periodKey: weekKeyOf(now), windowDays: 7, summary: weekSummary, entities: entitiesOf(weekSummary) },
+    month: { tier: 'month', periodKey: monthKeyOf(now), windowDays: 30, summary: monthSummary, entities: entitiesOf(monthSummary) },
+    milestones: [],
+    weekCount: weekSummary.count,
+    knowledgeCount: weekSummary.knowledgeCount,
+  };
+
+  const milestoneLimit = Math.max(1, Math.min(30, Math.floor(opts.milestoneLimit ?? 30)));
+  const rows = searchL1Records({ days: 90, limit: 200, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) })
+    .filter((row) => row.type === 'work_task' && MILESTONE_PATTERN.test(row.content));
+  for (const row of rows.slice(0, milestoneLimit)) {
+    const text = `${new Date(row.tsMs).toISOString().slice(0, 10)} · ${row.type} · ${row.content.replace(/\s+/gu, ' ').slice(0, 120)}`;
+    plan.milestones.push({ recordId: row.id, text, count: 1, entities: matchEntitiesWithIndex(aliasIndex, row.content, 8) });
+  }
+  return plan;
+}
+
+/** 生成三档计划（只读上游/本库，不做任何写入）。 */
+export function planDigests(
+  db: DatabaseSync | null | undefined,
+  summarize: (opts: { days: number; perBucket: number }) => ProceduralSummary,
+  opts: {
+    now?: number;
+    milestoneLimit?: number;
+    dbPath?: string;
+    summarizeSessions?: (opts: { days: number; perBucket: number }) => ProceduralSummary;
+  } = {},
+): DistillDigestPlan {
+  const now = opts.now ?? Date.now();
+  const base = { available: false, now, milestones: [], weekCount: 0, knowledgeCount: 0 } satisfies DistillDigestPlan;
+  if (db === null || db === undefined) return base;
+  const weekSummary = opts.summarizeSessions !== undefined ? opts.summarizeSessions({ days: 7, perBucket: 8 }) : summarize({ days: 7, perBucket: 8 });
+  const monthSummary = opts.summarizeSessions !== undefined ? opts.summarizeSessions({ days: 30, perBucket: 12 }) : summarize({ days: 30, perBucket: 12 });
+  return planDigestsFromSummaries(db, weekSummary, monthSummary, { ...opts, now });
+}
+
+/** 一次性同步应用三档计划（写入失败按既有语义降级为 undefined/不计数）。 */
+export function applyDigestPlan(db: DatabaseSync | null | undefined, plan: DistillDigestPlan): BuildDigestsResult {
+  const empty: BuildDigestsResult = { week: undefined, month: undefined, milestones: 0, weekCount: 0, knowledgeCount: 0, available: false };
+  if (db === null || db === undefined || !plan.available) return empty;
+  const week = plan.week === undefined ? undefined : writeDigest(db, {
+    tier: plan.week.tier, periodKey: plan.week.periodKey, windowDays: plan.week.windowDays,
+    summary: plan.week.summary, entities: plan.week.entities, now: plan.now,
+  });
+  const month = plan.month === undefined ? undefined : writeDigest(db, {
+    tier: plan.month.tier, periodKey: plan.month.periodKey, windowDays: plan.month.windowDays,
+    summary: plan.month.summary, entities: plan.month.entities, now: plan.now,
+  });
+  let milestones = 0;
+  for (const row of plan.milestones) {
+    if (writeMilestone(db, { recordId: row.recordId, text: row.text, count: row.count, now: plan.now, entities: row.entities })) milestones += 1;
+  }
+  return { week, month, milestones, weekCount: plan.weekCount, knowledgeCount: plan.knowledgeCount, available: true };
+}
+
 /**
  * 生成三档（week / month / milestone）。上游不可用 ⇒ available=false 且不写。
  *
@@ -148,39 +246,7 @@ export function buildDigests(
     summarizeSessions?: (opts: { days: number; perBucket: number }) => ProceduralSummary;
   } = {},
 ): BuildDigestsResult {
-  const now = opts.now ?? Date.now();
-  const empty: BuildDigestsResult = { week: undefined, month: undefined, milestones: 0, weekCount: 0, knowledgeCount: 0, available: false };
-  if (db === null || db === undefined) return empty;
-
-  const weekSummary = opts.summarizeSessions !== undefined ? opts.summarizeSessions({ days: 7, perBucket: 8 }) : summarize({ days: 7, perBucket: 8 });
-  const monthSummary = opts.summarizeSessions !== undefined ? opts.summarizeSessions({ days: 30, perBucket: 12 }) : summarize({ days: 30, perBucket: 12 });
-  if (!weekSummary.available && !monthSummary.available) return empty;
-
-  // 实体串联（v0.8.18）：档文本里出现的 spirit 实体 → entities_json（按实体查询就靠它）
-  // 别名索引一次加载（批量匹配），避免每行都扫库。
-  const aliasIndex = loadAliasIndex(db);
-  const entitiesOf = (summary: ProceduralSummary): string[] => matchEntitiesWithIndex(aliasIndex, summary.lines.map((line) => `${line.type} ${line.text}`).join('\n'), 12);
-
-  const week = writeDigest(db, { tier: 'week', periodKey: weekKeyOf(now), windowDays: 7, summary: weekSummary, entities: entitiesOf(weekSummary), now });
-  const month = writeDigest(db, { tier: 'month', periodKey: monthKeyOf(now), windowDays: 30, summary: monthSummary, entities: entitiesOf(monthSummary), now });
-
-  // 里程碑：近 90 天 L1 work_task 中的 done/交付语义（只读；按 record_id 去重）
-  let milestones = 0;
-  const milestoneLimit = Math.max(1, Math.min(30, Math.floor(opts.milestoneLimit ?? 30)));
-  const rows = searchL1Records({ days: 90, limit: 200, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) }).filter((row) => row.type === 'work_task' && MILESTONE_PATTERN.test(row.content));
-  for (const row of rows.slice(0, milestoneLimit)) {
-    const text = `${new Date(row.tsMs).toISOString().slice(0, 10)} · ${row.type} · ${row.content.replace(/\s+/gu, ' ').slice(0, 120)}`;
-    if (writeMilestone(db, { recordId: row.id, text, count: 1, now, entities: matchEntitiesWithIndex(aliasIndex, row.content, 8) })) milestones += 1;
-  }
-
-  return {
-    week,
-    month,
-    milestones,
-    weekCount: weekSummary.count,
-    knowledgeCount: weekSummary.knowledgeCount,
-    available: true,
-  };
+  return applyDigestPlan(db, planDigests(db, summarize, opts));
 }
 
 /**

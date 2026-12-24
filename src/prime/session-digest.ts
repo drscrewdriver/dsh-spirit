@@ -64,31 +64,54 @@ export function normalizeFlowText(text: string): string {
   return out.slice(0, 400);
 }
 
-function bigramsOf(text: string): Set<string> {
-  const out = new Set<string>();
-  for (let index = 0; index + 1 < text.length; index += 1) out.add(text.slice(index, index + 2));
-  return out;
-}
+/** 流程签名匹配器：bigram 集/分桶计数按签名缓存 + Jaccard 精确上界预筛（判定结果与旧版全等）。 */
+class FlowMatcher {
+  private readonly profiles = new Map<string, { set: Set<string>; buckets: Uint16Array }>();
 
-/** 字符二元组 Jaccard（同一任务的两种措辞≈0.9，不同任务共享套话时通常＜0.7）。 */
-function similarity(a: string, b: string): number {
-  if (a.length < 20 || b.length < 20) return 0;
-  const setA = bigramsOf(a);
-  const setB = bigramsOf(b);
-  let shared = 0;
-  for (const gram of setA) if (setB.has(gram)) shared += 1;
-  const union = setA.size + setB.size - shared;
-  return union === 0 ? 0 : shared / union;
-}
+  private profileOf(sig: string): { set: Set<string>; buckets: Uint16Array } {
+    let profile = this.profiles.get(sig);
+    if (profile === undefined) {
+      const set = new Set<string>();
+      for (let index = 0; index + 1 < sig.length; index += 1) set.add(sig.slice(index, index + 2));
+      const buckets = new Uint16Array(16);
+      for (const gram of set) buckets[(gram.charCodeAt(0) * 31 + gram.charCodeAt(1)) & 15]! += 1;
+      profile = { set, buckets };
+      this.profiles.set(sig, profile);
+    }
+    return profile;
+  }
 
-/** 同一条流程：签名相等，或长短版本前缀包含（≥0.8），或去套话后相似度 ≥0.85。 */
-function isSameFlow(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (a === '' || b === '') return false;
-  const long = a.length >= b.length ? a : b;
-  const short = a.length >= b.length ? b : a;
-  if (long.startsWith(short) && short.length / long.length >= 0.8) return true;
-  return similarity(a, b) >= 0.85;
+  /** 字符二元组 Jaccard（同一任务的两种措辞≈0.9，不同任务共享套话时通常＜0.7）。 */
+  private similarity(a: string, b: string): number {
+    if (a.length < 20 || b.length < 20) return 0;
+    const minLen = Math.min(a.length, b.length);
+    const maxLen = Math.max(a.length, b.length);
+    // |bigrams| ≤ len-1 ⇒ Jaccard ≤ minLen-1 / maxLen-1；上界不到 0.85 直接判不相似。
+    if ((minLen - 1) / (maxLen - 1) < 0.85) return 0;
+    const profileA = this.profileOf(a);
+    const profileB = this.profileOf(b);
+    // 桶计数上界：shared ≤ Σ min(bucketA_i, bucketB_i)。上界都到不了 0.85 ⇒ 精确集合不必相交。
+    let upperShared = 0;
+    for (let index = 0; index < 16; index += 1) upperShared += Math.min(profileA.buckets[index]!, profileB.buckets[index]!);
+    const total = profileA.set.size + profileB.set.size;
+    if (upperShared / (total - upperShared) < 0.85) return 0;
+    const setA = profileA.set.size <= profileB.set.size ? profileA.set : profileB.set;
+    const setB = profileA.set.size <= profileB.set.size ? profileB.set : profileA.set;
+    let shared = 0;
+    for (const gram of setA) if (setB.has(gram)) shared += 1;
+    const union = total - shared;
+    return union === 0 ? 0 : shared / union;
+  }
+
+  /** 同一条流程：签名相等，或长短版本前缀包含（≥0.8），或去套话后相似度 ≥0.85。 */
+  isSameFlow(a: string, b: string): boolean {
+    if (a === b) return true;
+    if (a === '' || b === '') return false;
+    const long = a.length >= b.length ? a : b;
+    const short = a.length >= b.length ? b : a;
+    if (long.startsWith(short) && short.length / long.length >= 0.8) return true;
+    return this.similarity(a, b) >= 0.85;
+  }
 }
 
 interface OwnerLine {
@@ -99,6 +122,166 @@ interface OwnerLine {
   sourceIds: string[];
   sessions: Set<string>;
   repeats: number;
+}
+
+/** 一条待写入的会话档计划行（纯内存结果，写入前不含 DB 副作用）。 */
+export interface SessionDigestPlanRow {
+  periodKey: string;
+  periodStart: string;
+  periodEnd: string;
+  count: number;
+  summary: string;
+  sourceIds: string[];
+  entities: string[];
+}
+
+export interface SessionDigestPlan {
+  rows: SessionDigestPlanRow[];
+  stats: SessionDigestStats;
+}
+
+/** 读取参与会话档的流程性 L1 行（按上游 stamp 倒序，知识性剔除）。 */
+export function loadSessionDigestRows(opts: { days?: number; limit?: number; dbPath?: string } = {}): L1RecordRow[] {
+  const days = Number.isFinite(opts.days) ? Math.max(0, Math.floor(opts.days as number)) : 0;
+  const limit = Math.max(1, Math.min(2000, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : 2000)));
+  return searchL1Records({ days, limit, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) })
+    .filter((row) => classifyL1Type(row.type) === 'procedural');
+}
+
+/** 按会话首现顺序分桶（旧实现同口径：先会话内、再跨会话合并）。 */
+export function groupSessionDigestRows(rows: readonly L1RecordRow[]): Map<string, L1RecordRow[]> {
+  const bySession = new Map<string, L1RecordRow[]>();
+  for (const row of rows) {
+    const key = row.sessionId.trim() === '' ? UNSESSIONED_KEY : row.sessionId;
+    const bucket = bySession.get(key);
+    if (bucket === undefined) bySession.set(key, [row]);
+    else bucket.push(row);
+  }
+  return bySession;
+}
+
+/**
+ * 会话档增量规划器（#4）：`add()` 按传入顺序逐行判定（调用方按会话分桶后喂入），
+ * `plan()` 只做实体匹配与行字段收口。等价加速：精确签名走 Map 快路径、bigram 按签名缓存、
+ * Jaccard 上界预筛（minLen-1/maxLen-1 < 0.85 不可能达到阈值）。
+ */
+export class SessionDigestPlanner {
+  private readonly owners: OwnerLine[] = [];
+  private readonly ownersBySig = new Map<string, OwnerLine>();
+  private readonly perSession = new Map<string, OwnerLine[]>();
+  private readonly matcher = new FlowMatcher();
+  private records = 0;
+
+  /** 喂入一条流程性 L1 行（逐行同步，调用方负责在行与行之间让出）。 */
+  add(row: L1RecordRow): void {
+    this.records += 1;
+    const session = row.sessionId.trim() === '' ? UNSESSIONED_KEY : row.sessionId;
+    let lines = this.perSession.get(session);
+    if (lines === undefined) {
+      lines = [];
+      this.perSession.set(session, lines);
+    }
+    const text = toSummaryText(row.content);
+    const sig = normalizeFlowText(text);
+    if (sig === '') return;
+    const local = lines.find((line) => this.matcher.isSameFlow(line.sig, sig));
+    if (local !== undefined) {
+      local.repeats += 1;
+      local.sourceIds.push(row.id);
+      return;
+    }
+    const existing = this.ownersBySig.get(sig) ?? this.owners.find((owner) => this.matcher.isSameFlow(owner.sig, sig));
+    if (existing !== undefined) {
+      existing.repeats += 1;
+      existing.sourceIds.push(row.id);
+      existing.sessions.add(session);
+      return;
+    }
+    const owner: OwnerLine = {
+      sig,
+      date: dateOf(row.tsMs),
+      type: row.type,
+      text,
+      sourceIds: [row.id],
+      sessions: new Set([session]),
+      repeats: 1,
+    };
+    this.owners.push(owner);
+    this.ownersBySig.set(sig, owner);
+    lines.push(owner);
+  }
+
+  /** 收口为可一次同步写入的会话档行计划（含实体匹配）。 */
+  plan(aliasIndex: readonly { alias: string; entityId: string }[], _now: number): SessionDigestPlan {
+    const rows: SessionDigestPlanRow[] = [];
+    for (const [session, lines] of this.perSession) {
+      if (lines.length === 0) continue;
+      const stampOf = (line: OwnerLine): number => {
+        const parsed = Date.parse(`${line.date}T00:00:00Z`);
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      const stamps = lines.map(stampOf).filter((value) => value > 0);
+      const start = stamps.length === 0 ? '' : new Date(Math.min(...stamps)).toISOString().slice(0, 10);
+      const end = stamps.length === 0 ? '' : new Date(Math.max(...stamps)).toISOString().slice(0, 10);
+      const text = summaryTextOf(lines);
+      if (text === '') continue;
+      const entities = matchEntitiesWithIndex(aliasIndex, lines.map((line) => `${line.type} ${line.text}`).join('\n'), 8);
+      const sourceIds = [...new Set(lines.flatMap((line) => line.sourceIds))];
+      rows.push({ periodKey: session, periodStart: start, periodEnd: end, count: lines.length, summary: text, sourceIds, entities });
+    }
+    return {
+      rows,
+      stats: {
+        sessions: rows.length,
+        records: this.records,
+        unique: this.owners.length,
+        merged: this.records - this.owners.length,
+        available: this.records > 0,
+      },
+    };
+  }
+}
+
+/** 一次性同步写入会话档计划（单事务；内部绝不 await）。 */
+export function writeSessionDigestPlan(
+  db: DatabaseSync | null | undefined,
+  plan: SessionDigestPlan,
+  now: number,
+): SessionDigestStats {
+  const empty: SessionDigestStats = { sessions: 0, records: 0, unique: 0, merged: 0, available: false };
+  if (db === null || db === undefined) return empty;
+  try {
+    db.exec('BEGIN');
+    db.prepare(`DELETE FROM distill_digest WHERE category = 'procedural' AND tier = 'session'`).run();
+    const insert = db.prepare(
+      `INSERT OR REPLACE INTO distill_digest
+         (category, tier, period_key, window_days, generated_at, period_start, period_end, count, summary, source_ids_json, entities_json)
+       VALUES ('procedural', 'session', ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    let sessions = 0;
+    for (const row of plan.rows) {
+      insert.run(
+        row.periodKey,
+        now,
+        row.periodStart,
+        row.periodEnd,
+        row.count,
+        row.summary,
+        JSON.stringify(row.sourceIds),
+        JSON.stringify(row.entities),
+      );
+      sessions += 1;
+    }
+    db.exec('COMMIT');
+    return { ...plan.stats, sessions, available: plan.stats.records > 0 };
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* 回滚失败也只能返回空统计 */
+    }
+    return empty;
+  }
 }
 
 function dateOf(tsMs: number): string {
@@ -128,14 +311,8 @@ export function buildSessionDigests(
 ): SessionDigestStats {
   const empty: SessionDigestStats = { sessions: 0, records: 0, unique: 0, merged: 0, available: false };
   if (db === null || db === undefined) return empty;
-  const days = Number.isFinite(opts.days) ? Math.max(0, Math.floor(opts.days as number)) : 0;
-  const limit = Math.max(1, Math.min(2000, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : 2000)));
   const now = opts.now ?? Date.now();
-  const rows = searchL1Records({
-    days,
-    limit,
-    ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }),
-  }).filter((row) => classifyL1Type(row.type) === 'procedural');
+  const rows = loadSessionDigestRows({ days: opts.days ?? 0, limit: opts.limit ?? 2000, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) });
   if (rows.length === 0) {
     try {
       db.prepare(`DELETE FROM distill_digest WHERE category = 'procedural' AND tier = 'session'`).run();
@@ -145,85 +322,25 @@ export function buildSessionDigests(
     return empty;
   }
 
-  const bySession = new Map<string, L1RecordRow[]>();
-  for (const row of rows) {
-    const key = row.sessionId.trim() === '' ? UNSESSIONED_KEY : row.sessionId;
-    const bucket = bySession.get(key);
-    if (bucket === undefined) bySession.set(key, [row]);
-    else bucket.push(row);
+  const planner = new SessionDigestPlanner();
+  for (const bucket of groupSessionDigestRows(rows).values()) {
+    for (const row of bucket) planner.add(row);
   }
-
-  const owners: OwnerLine[] = [];
-  const perSession = new Map<string, OwnerLine[]>();
-  for (const [session, bucket] of bySession) {
-    const lines: OwnerLine[] = [];
-    for (const row of bucket) {
-      const text = toSummaryText(row.content);
-      const sig = normalizeFlowText(text);
-      if (sig === '') continue;
-      // 会话内重复：并入本会话已有行（不另起一行），并计数
-      const local = lines.find((line) => isSameFlow(line.sig, sig));
-      if (local !== undefined) {
-        local.repeats += 1;
-        local.sourceIds.push(row.id);
-        continue;
-      }
-      // 跨会话重复：并入首个会话的行（× N）
-      const existing = owners.find((owner) => isSameFlow(owner.sig, sig));
-      if (existing !== undefined) {
-        existing.repeats += 1;
-        existing.sourceIds.push(row.id);
-        existing.sessions.add(session);
-        continue;
-      }
-      const owner: OwnerLine = { sig, date: dateOf(row.tsMs), type: row.type, text, sourceIds: [row.id], sessions: new Set([session]), repeats: 1 };
-      owners.push(owner);
-      lines.push(owner);
-    }
-    if (lines.length > 0) perSession.set(session, lines);
-  }
-
   const aliasIndex = loadAliasIndex(db);
-  let sessions = 0;
-  try {
-    db.prepare(`DELETE FROM distill_digest WHERE category = 'procedural' AND tier = 'session'`).run();
-    const insert = db.prepare(
-      `INSERT OR REPLACE INTO distill_digest
-         (category, tier, period_key, window_days, generated_at, period_start, period_end, count, summary, source_ids_json, entities_json)
-       VALUES ('procedural', 'session', ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const [session, lines] of perSession) {
-      const stampOf = (line: OwnerLine): number => {
-        const parsed = Date.parse(`${line.date}T00:00:00Z`);
-        return Number.isFinite(parsed) ? parsed : 0;
-      };
-      const stamps = lines.map(stampOf).filter((value) => value > 0);
-      const start = stamps.length === 0 ? '' : new Date(Math.min(...stamps)).toISOString().slice(0, 10);
-      const end = stamps.length === 0 ? '' : new Date(Math.max(...stamps)).toISOString().slice(0, 10);
-      const text = summaryTextOf(lines);
-      if (text === '') continue;
-      const entities = matchEntitiesWithIndex(aliasIndex, lines.map((line) => `${line.type} ${line.text}`).join('\n'), 8);
-      const sourceIds = [...new Set(lines.flatMap((line) => line.sourceIds))];
-      insert.run(session, now, start, end, lines.length, text, JSON.stringify(sourceIds), JSON.stringify(entities));
-      sessions += 1;
-    }
-  } catch {
-    return empty;
-  }
-
-  return { sessions, records: rows.length, unique: owners.length, merged: rows.length - owners.length, available: true };
+  return writeSessionDigestPlan(db, planner.plan(aliasIndex, now), now);
 }
 
-/** 会话档行 → 窗口内按会话去重后的流程行（week/month 的输入）。 */
-export function summarizeSessionDigests(
+/** 窗口内会话档原行（未拆行，供分片汇总器逐行喂入）。 */
+export interface SessionSummarySourceRow { session: string; summary: string }
+
+/** 读出窗口内 session 档原行（同步 SQL；只做一次快速查询，不在此做 O(n²) 去重）。 */
+export function loadSessionSummaryRows(
   db: DatabaseSync | null | undefined,
-  opts: { days?: number; perBucket?: number; now?: number } = {},
-): ProceduralSummary {
+  opts: { days?: number; now?: number } = {},
+): { days: number; rows: SessionSummarySourceRow[] } {
   const days = Number.isFinite(opts.days) ? Math.max(1, Math.floor(opts.days as number)) : 7;
-  const cap = Math.max(1, Math.min(20, Math.floor(Number.isFinite(opts.perBucket) ? (opts.perBucket as number) : 8)));
   const now = opts.now ?? Date.now();
-  const empty: ProceduralSummary = { count: 0, lines: [], knowledgeCount: 0, days, available: false };
-  if (db === null || db === undefined) return empty;
+  if (db === null || db === undefined) return { days, rows: [] };
   const since = new Date(now - days * 86_400_000).toISOString().slice(0, 10);
   const rows: Array<Record<string, unknown>> = (() => {
     try {
@@ -238,22 +355,49 @@ export function summarizeSessionDigests(
       return [];
     }
   })();
-  const lines: ProceduralLine[] = [];
-  const sigs: string[] = [];
-  for (const row of rows) {
-    const session = String(row['period_key'] ?? '');
-    for (const raw of String(row['summary'] ?? '').split('\n')) {
-      const match = /^(\d{4}-\d{2}-\d{2}) · ([^·]+) · (.*)$/u.exec(raw.trim());
-      if (match === null) continue;
-      const text = (match[3] ?? '').trim();
-      const sig = normalizeFlowText(text);
-      if (sig === '' || sigs.some((known) => isSameFlow(known, sig))) continue;
-      sigs.push(sig);
-      lines.push({ date: match[1] ?? '—', type: (match[2] ?? '').trim(), text, sourceId: session });
-    }
+  return { days, rows: rows.map((row) => ({ session: String(row['period_key'] ?? ''), summary: String(row['summary'] ?? '') })) };
+}
+
+/** 会话档 → week/month 输入的增量去重器（按行喂入；与旧同步实现同口径）。 */
+export class SessionSummaryPlanner {
+  readonly days: number;
+  private readonly cap: number;
+  private readonly matcher = new FlowMatcher();
+  private readonly sigs: string[] = [];
+  private readonly lines: ProceduralLine[] = [];
+
+  constructor(opts: { days?: number; perBucket?: number } = {}) {
+    this.days = Number.isFinite(opts.days) ? Math.max(1, Math.floor(opts.days as number)) : 7;
+    this.cap = Math.max(1, Math.min(20, Math.floor(Number.isFinite(opts.perBucket) ? (opts.perBucket as number) : 8)));
   }
-  lines.sort((left, right) => (left.date === right.date ? 0 : left.date < right.date ? 1 : -1));
-  return { count: lines.length, lines: lines.slice(0, cap), knowledgeCount: 0, days, available: rows.length > 0 };
+
+  addRawLine(session: string, raw: string): void {
+    const match = /^(\d{4}-\d{2}-\d{2}) · ([^·]+) · (.*)$/u.exec(raw.trim());
+    if (match === null) return;
+    const text = (match[3] ?? '').trim();
+    const sig = normalizeFlowText(text);
+    if (sig === '' || this.sigs.some((known) => this.matcher.isSameFlow(known, sig))) return;
+    this.sigs.push(sig);
+    this.lines.push({ date: match[1] ?? '—', type: (match[2] ?? '').trim(), text, sourceId: session });
+  }
+
+  finish(sourceRowCount: number): ProceduralSummary {
+    const lines = this.lines.slice().sort((left, right) => (left.date === right.date ? 0 : left.date < right.date ? 1 : -1));
+    return { count: lines.length, lines: lines.slice(0, this.cap), knowledgeCount: 0, days: this.days, available: sourceRowCount > 0 };
+  }
+}
+
+/** 会话档行 → 窗口内按会话去重后的流程行（week/month 的输入；同步包装）。 */
+export function summarizeSessionDigests(
+  db: DatabaseSync | null | undefined,
+  opts: { days?: number; perBucket?: number; now?: number } = {},
+): ProceduralSummary {
+  const source = loadSessionSummaryRows(db, opts);
+  const planner = new SessionSummaryPlanner({ days: source.days, ...(opts.perBucket === undefined ? {} : { perBucket: opts.perBucket }) });
+  for (const row of source.rows) {
+    for (const raw of row.summary.split('\n')) planner.addRawLine(row.session, raw);
+  }
+  return planner.finish(source.rows.length);
 }
 
 /** 读会话档（按会话末条日期倒序）。 */

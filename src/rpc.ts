@@ -187,7 +187,7 @@ export interface RpcDeps {
   /** 按实体查三档（v0.8.18）。 */
   entityDigest?: (entity: string, limit?: number) => SpiritEntityDigestResult;
   /** 手动刷新三档（v0.8.18）。 */
-  runDistillDigest?: () => SpiritDistillRunResult;
+  runDistillDigest?: () => SpiritDistillRunResult | Promise<SpiritDistillRunResult | undefined>;
   /** 目的层（v0.8）：惦记的事；省略 ⇒ memory-list 的 goals 回空。 */
   goals?: GoalStore;
   /** 导出件写到哪（数据目录本身）；由 index 传入，不从配置重算。 */
@@ -721,7 +721,9 @@ export async function handleEndpoint(endpoint: string, payload: Record<string, u
     case 'distill-digest-run': {
       // 手动刷新三档（v0.8.18）：幂等，连点不增行（milestone 靠唯一键去重）。
       if (deps.runDistillDigest === undefined) return err('unavailable', '生涯档刷新未装配');
-      return ok(deps.runDistillDigest() satisfies SpiritDistillRunResult);
+      const result = await deps.runDistillDigest();
+      if (result === undefined) return err('unavailable', '生涯档刷新未完成');
+      return ok(result satisfies SpiritDistillRunResult);
     }
     case 'echo-search': {
       if (deps.echoRecall === undefined) return err('unavailable', '回响落档未装配');
@@ -1560,4 +1562,3 @@ export function registerSpiritRpc(ctx: Context, deps: RpcDeps): void {
 
 /** 白名单导出（门禁核对 client 与 host 两端一致）。 */
 export const SPIRIT_RPC_METHODS: readonly string[] = SHORT_METHODS;
-

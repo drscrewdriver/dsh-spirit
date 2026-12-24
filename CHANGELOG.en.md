@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.13.137 (2026-12-25)
+
+### Fixed
+
+- **spirit #4: synchronous procedural digest 25 s after startup / on the daily tick stalled the event loop for 7–16 s.** Root cause: `alignAndDigest()` ran fully synchronously; `buildSessionDigests()` and `summarizeSessionDigests()` linearly scanned every owner / known signature for each new signature and rebuilt both bigram sets on every comparison (O(n²) allocation at ≤2000 rows); the startup 25 s timer, 24 h daily timer, post-ruminate, history backfill and manual refresh could all invoke it concurrently with no single-flight guard.
+  - **Data plane: incremental planners + exact-safe acceleration** (`src/prime/session-digest.ts`, `src/prime/distill-digest.ts`). `SessionDigestPlanner` takes a Map fast path for exact signatures; `FlowMatcher` caches each signature's bigram set and 16 bucket counts, skipping pairs that cannot reach the threshold using the length bound `(minLen-1)/(maxLen-1)<0.85` and the bucket-count upper bound, while still running the exact Jaccard check for candidates. `SessionSummaryPlanner` slices week/month deduplication line by line. `distill-digest.ts` exposes `planDigests` / `planDigestsFromSummaries` / `applyDigestPlan`; database writes remain a single synchronous transaction (no await inside `writeSessionDigestPlan`).
+  - **Scheduling: async single-flight runner** (new `src/prime/align-digest.ts`). `createAlignDigestRunner` yields through `setImmediate` on a 12 ms budget inside row loops and at stage boundaries; triggers that arrive while a run is active collapse into one rerun that executes after it finishes; `dispose()` stops subsequent slices immediately and clears reruns; errors are caught internally and only warned. The startup 25 s timer, daily timer, post-ruminate completion, L1 backfill, manual refresh and teardown in `src/index.ts` now all go through the runner.
+  - **Manual refresh contract:** `runDistillDigest` in `src/rpc.ts` accepts a Promise and is awaited; the `distill-digest-run` result shape is unchanged (failure degrades to `unavailable`, a Promise is never serialized as `{}`).
+  - **Equivalence and measurements:** `tests/session-digest-plan.test.ts` compares the old and new session-digest rows field by field on a fixed corpus (exact duplicates, prefix ≥0.8, Jaccard ≥0.85, near-identical long lines, length <20, cross-session identical lines, missing session, knowledge-type filtering). `tests/align-digest-async.test.ts` covers single-flight / merged rerun, dispose, error isolation and a 2000-row benchmark: 59 yieldNow calls, ~668 ms total, 13.7 ms maximum 5 ms heartbeat gap and ≤8.1 ms per synchronous stage segment (the reporter's old synchronous path stalled for 7.4–16.6 s).
+  - **Ladder:** the new `src/prime/align-digest.ts` owns BDD slice 122 (`bdd/prime/align-digest.feature`, 0.13.137).
+
 ## 0.13.136 (2026-12-19)
 
 ### Fixed

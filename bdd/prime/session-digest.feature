@@ -2,10 +2,10 @@
 # @bdd-anchor: UNSESSIONED_KEY
 # @bdd-anchor: SessionDigestStats
 # @bdd-anchor: normalizeFlowText
-# @bdd-anchor: buildSessionDigests
-# @bdd-anchor: summarizeSessionDigests
-# @bdd-anchor: readSessionDigests
-# @bdd-hash: f0e210bdc637
+# @bdd-anchor: SessionDigestPlanRow
+# @bdd-anchor: SessionDigestPlan
+# @bdd-anchor: loadSessionDigestRows
+# @bdd-hash: de9d94be78ef
 
 Feature: prime/session-digest
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: prime/session-digest
 
   Scenario: 【现状】prime/session-digest 的导出面与锚点一致
     Given 源码文件 "src/prime/session-digest.ts" 存在于当前工作树
-    And 其导出面包含 `UNSESSIONED_KEY`、`SessionDigestStats`、`normalizeFlowText`、`buildSessionDigests`、`summarizeSessionDigests`、`readSessionDigests`
+    And 其导出面包含 `UNSESSIONED_KEY`、`SessionDigestStats`、`normalizeFlowText`、`SessionDigestPlanRow`、`SessionDigestPlan`、`loadSessionDigestRows`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/prime/session-digest.feature 的锚点与源码导出一一对应
 

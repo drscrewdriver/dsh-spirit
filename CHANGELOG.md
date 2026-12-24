@@ -2,6 +2,17 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.137 — 2026-12-25
+
+### 修正
+
+- **spirit #4：启动 25 秒后 / 日更时同步执行生涯流程档，阻塞事件循环 7~16 秒。** 根因：`alignAndDigest()` 全同步串跑；`buildSessionDigests()` 与 `summarizeSessionDigests()` 对每条新签名线性扫全部 owner / 已知签名，且每对比较重建双方 bigram Set（≤2000 条时 O(n²) 分配）；启动 25s、日更 24h、长觉完成、历史回填与手动刷新均可并发直调，无单飞。
+  - **数据面：增量规划 + 精确加速**（`src/prime/session-digest.ts`、`src/prime/distill-digest.ts`）。`SessionDigestPlanner` 精确签名走 Map 快路径；`FlowMatcher` 缓存每签名的 bigram 集与 16 桶计数，先按长度上界 `(minLen-1)/(maxLen-1)<0.85` 与桶计数上界跳过不可能达阈值的配对，命中阈值仍走完整 Jaccard 精确核对；`SessionSummaryPlanner` 把 week/month 去重逐行切片。`distill-digest.ts` 拆出 `planDigests` / `planDigestsFromSummaries` / `applyDigestPlan`，写库仍为一次性同步事务（`writeSessionDigestPlan` 事务内无 await）。
+  - **调度面：异步单飞 runner**（新增 `src/prime/align-digest.ts`）。`createAlignDigestRunner` 在行循环与阶段边界按 12ms 预算 `setImmediate` 让出；在飞时新触发只合并一次 rerun，结束后补跑；`dispose()` 立即断开后续切片并清 rerun；错误内部 catch + warn，不外抛。`src/index.ts` 的启动 25s、日更、长觉完成、L1 回填、手动刷新及 teardown 全部接入 runner。
+  - **手动刷新契约：** `src/rpc.ts` 的 `runDistillDigest` 支持 Promise 并 await，`distill-digest-run` 返回形状不变（失败降级 `unavailable`，不把 Promise 序列化成 `{}`）。
+  - **等价与实测：** `tests/session-digest-plan.test.ts` 固定语料（等值重复、前缀 ≥0.8、Jaccard ≥0.85、近似长句、长度 <20、跨会话同句、无 session、知识性过滤）下新旧会话档写入行逐字段相同；`tests/align-digest-async.test.ts` 覆盖单飞 / 合并 rerun、dispose、错误隔离与 2000 条语料基准：yieldNow 59 次、总耗时约 668ms、5ms 心跳最大停顿 13.7ms、各阶段单次同步段 ≤8.1ms（旧同步路径在报告机阻塞 7.4~16.6s）。
+  - **阶梯：** 新增 `src/prime/align-digest.ts` 对应 BDD 切片 122（`bdd/prime/align-digest.feature`，0.13.137）。
+
 ## 0.13.136 — 2026-12-19
 
 ### 修正

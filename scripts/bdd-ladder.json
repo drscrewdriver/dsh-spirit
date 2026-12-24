@@ -5,8 +5,8 @@
   "package": "dsh-spirit",
   "baseVersion": "0.13.15",
   "from": "0.13.16",
-  "to": "0.13.136",
-  "totalSlices": 121,
+  "to": "0.13.137",
+  "totalSlices": 122,
   "versionFiles": [
     "package.json",
     "dsh.plugin.json",
@@ -1476,6 +1476,18 @@
       "published": {
         "rc": true,
         "release": true
+      }
+    },
+    {
+      "index": 122,
+      "src": "src/prime/align-digest.ts",
+      "mirror": "bdd/prime/align-digest.feature",
+      "version": "0.13.137",
+      "rcVersion": "0.13.137-rc.1",
+      "type": "B",
+      "published": {
+        "rc": false,
+        "release": false
       }
     }
   ],
