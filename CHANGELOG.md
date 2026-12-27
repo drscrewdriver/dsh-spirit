@@ -2,13 +2,14 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
-## 0.13.139-rc.1 — 2026-12-27
+## 0.13.139-rc.2 — 2026-12-27
 
 ### 修正
 
+- **0.13.139-rc.2 修正**：恢复 CHANGELOG 中 0.13.138 的版本标题行（rc.1 误将其并入本节）。
 - **DSH 0.4.0-alpha.3+ 类型适配**：`src/types.ts` 的 `declare module '@deepseek-ai/dsh-llm'` 改为 `'@deepseek-ai/dsh-llm/types'` 并补 `import type {} from '@deepseek-ai/dsh-llm/types'`；`MessageSourceMap` 的 `'plugin:spirit'` 登记在 rc.1 宿主类型下有效。`engines.dsh` 与 `@deepseek-ai/dsh-*` peer 上界抬到 `<0.5.0-0`。
 
-
+## 0.13.138 — 2026-12-25
 
 ### 修正
 
