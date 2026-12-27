@@ -12,6 +12,8 @@
 // augmentation 目标须先进入程序（import 触发解析），否则 declare module 报 TS2664。
 // 本文件有顶层 import，故下文可直接引用 `ContextFormed`（无需 `import()` 内联形式）。
 import type { ContextFormed } from '@deepseek-ai/dsh-llm';
+// DSH 0.4.0-alpha.3 moved the LLM augmentation maps to the `./types` entry.
+import type {} from '@deepseek-ai/dsh-llm/types';
 
 /**
  * 宿主会话格式 v4（dsh-llm ≥0.1.7-rc.1）的 producer-owned source kind 登记。
@@ -27,7 +29,7 @@ import type { ContextFormed } from '@deepseek-ai/dsh-llm';
  * 「取代先前的快照」文案 ⇒ 回忆卡天然只有一条生效，不需要改写历史消息。
  * ⚠️ `form: 'slot'` 不是合法值（六枚联合：instructions|catalog|snapshot|notice|relay|recall）。
  */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'plugin:spirit': { kind: 'plugin:spirit' } & ContextFormed;
   }

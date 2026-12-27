@@ -1,6 +1,6 @@
 {
   "name": "dsh-spirit",
-  "version": "0.13.138",
+  "version": "0.13.139-rc.1",
   "description": "DSH 生平编年插件：把「事（交付）/ 感（体验）/ 线（里程碑）/ 得知 / 关于这个人」编到同一条时间轴上，带温度（还热着→快淡忘了）；模型步骤前注入「此刻 + 刚发生 + 被勾起 + 暖」。不是事实记忆库，是这条鱼的生平。",
   "type": "module",
   "main": "dist/index.js",
@@ -72,7 +72,7 @@
   ],
   "engines": {
     "node": ">=22.16.0",
-    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.5.0-0"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
@@ -86,13 +86,13 @@
     "@node-rs/jieba": "^2.0.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-agent": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-session": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-settings": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-agent": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-session": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.1 <0.5.0-0",
     "dsh-reference-session-collector": ">=0.2.5 <0.4.0-0",
     "dsh-prime-memory": ">=0.37.0 <0.5.0-0"
   },

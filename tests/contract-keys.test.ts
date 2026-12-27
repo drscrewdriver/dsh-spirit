@@ -87,9 +87,9 @@ describe('版本号同串', () => {
     expect(pkg.engines.dsh).toBe(manifest.engines.dsh);
   });
 
-  it('声明 range 合法且整体落在 0.2.x（委托 compat-precheck 单源，不再复一份枚举）', () => {
-    // 宽 range（如 `>=0.2.0-rc.1 <0.3.0`）的“有界”判定归一交给 checkCompat：
-    // 它同时核“覆盖已测预发布线 + 不溢出 0.1.x/0.3.0+ + peers 逐线满足且标 optional + 版本同串”。
+  it('声明 range 合法且整体落在 0.2.x–0.4.x（委托 compat-precheck 单源，不再复一份枚举）', () => {
+    // 宽 range（如 `>=0.2.0-rc.1 <0.5.0-0`）的“有界”判定归一交给 checkCompat：
+    // 它同时核“覆盖已测预发布线（含 0.4.0-alpha.1/alpha.2/alpha.3/rc.1）+ 不溢出 0.1.x/0.5.0+ + peers 逐线满足且标 optional + 版本同串”。
     expect(checkCompat(pkg as never, manifest as never)).toEqual([]);
   });
 });

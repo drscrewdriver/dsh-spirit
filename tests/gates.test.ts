@@ -83,7 +83,7 @@ describe('task_7.6 compat 预检', () => {
   };
   const manifest = JSON.parse(readFileSync(fileURLToPath(new URL('../dsh.plugin.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
 
-  it('当前声明全绿（6 条宿主线 × engines + peers 双查）', () => {
+  it('当前声明全绿（11 条宿主线：0.2 七条 + 0.3 两条 + 0.4 四条 × engines + peers 双查）', () => {
     expect(checkCompat(pkg, manifest)).toEqual([]);
   });
 
