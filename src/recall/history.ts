@@ -3,15 +3,14 @@
  *
  * 两个来源、一条纪律：**任一路拿不到都不编造**。
  * - 自家条目库（旧会话/本会话早些时候的体验句）——总是可用，除非库降级；
- * - DRSC 检索面（会话原文）——未安装/超时/字段形状未知 ⇒ 整段省略。
+ * - 官方会话检索面（`sessionSearch`）——服务缺席/超时/字段形状未知 ⇒ 整段省略。
  *
  * 超时是必须的：这条路在 `agent/pre-step` 的串行路径上，一次 loopback 抖动就变成
  * "用户等半秒看一句回忆"。**对话延迟永远比少一条回忆贵**。
  */
 
-import type { DrscClient } from '../drsc/client.js';
-import type { DrscProbe } from '../drsc/probe.js';
-import { hitToCandidate } from '../drsc/segments.js';
+import type { OfficialSessionGateway } from '../official/session.js';
+import { hitToCandidate } from '../official/hits.js';
 import type { ExperienceStore } from '../store/experience.js';
 import { isOwnCardText } from '../slot/render.js';
 
@@ -46,9 +45,8 @@ export interface HistoryResult {
 
 export interface HistoryDeps {
   store: ExperienceStore;
-  /** DRSC 缺席时传 undefined ⇒ 只走本地。 */
-  client?: DrscClient;
-  probe?: DrscProbe;
+  /** 官方会话网关缺席时传 undefined ⇒ 只走本地。 */
+  gateway?: OfficialSessionGateway;
 }
 
 /** 带超时的等待：超时返回 undefined，不抛。 */
@@ -63,7 +61,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
       }),
     ]);
   } catch {
-    // 客户端内部已把网络错误包成 DrscClientError；这里再兜一层，任何异常都只停用该路
+    // 官方服务异常一律只停用该路（不抛到 pre-step 串行链）
     return undefined;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
@@ -73,14 +71,14 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
 /**
  * 取历史片段。
  *
- * 顺序固定：先自家条目（更贴近"我记得"），再 DRSC 原文（更贴近"当时那句话说的是…"）。
+ * 顺序固定：先自家条目（更贴近"我记得"），再官方历史原文（更贴近"当时那句话说的是…"）。
  * 两路都不做名次归并——它们语义不同，归并不会带来信息，只会让"刚发生"被"被勾起"挤掉。
  */
 export async function recallHistory(deps: HistoryDeps, input: HistoryInput): Promise<HistoryResult> {
   const exclude = input.exclude ?? new Set<string>();
   const excerpts: string[] = [];
   const sourceRefs: string[] = [];
-  /** P0 观测面：本地路被哪道闸挡下的（DRSC 路没有可对账的真源 id，不记）。 */
+  /** P0 观测面：本地路被哪道闸挡下的（官方检索路没有可对账的真源 id，不记）。 */
   const rejected: HistoryReject[] = [];
   let lane: HistoryLane = 'none';
 
@@ -115,8 +113,8 @@ export async function recallHistory(deps: HistoryDeps, input: HistoryInput): Pro
     lane = 'local';
   }
 
-  if (excerpts.length < input.limit && deps.client !== undefined && deps.probe !== undefined) {
-    if (await deps.probe.usable()) {
+  if (excerpts.length < input.limit && deps.gateway !== undefined && deps.gateway.capabilities().search) {
+    {
       const remain = input.limit - excerpts.length;
       const options = {
         now: input.now,
@@ -124,7 +122,13 @@ export async function recallHistory(deps: HistoryDeps, input: HistoryInput): Pro
         maxChars: input.maxCharsPerEntry,
         isOwnCard: isOwnCardText,
       };
-      const hits = await withTimeout(deps.client.search(input.query, remain * 2), input.timeoutMs);
+      // 当前会话内多命中走 searchSession；跨会话走 search（每会话一个代表命中）。
+      const hits = await withTimeout(
+        input.sessionId !== undefined && input.sessionId !== ''
+          ? deps.gateway.searchSession(input.sessionId, input.query, remain * 2)
+          : deps.gateway.search(input.query, remain * 2),
+        input.timeoutMs,
+      );
       if (hits === undefined) {
         lane = excerpts.length > 0 ? 'local' : 'drsc-timeout';
       } else {

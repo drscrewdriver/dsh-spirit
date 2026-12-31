@@ -90,7 +90,7 @@ describe('backfillEchoText', () => {
 
     const result = await backfillEchoText({
       store,
-      scan: () => ({ sessionAll: async () => [row(NOW - DAY + 500, oldCard), row(NOW - 2 * DAY + 500, freshCard)] }),
+      scan: () => ({ readSession: async () => [row(NOW - DAY + 500, oldCard), row(NOW - 2 * DAY + 500, freshCard)] }),
       logger: { info: () => {}, warn: () => {} } as never,
       now: () => NOW,
     });
@@ -113,7 +113,7 @@ describe('backfillEchoText', () => {
     const card = cardText(['状态：平常', '线程：plugin-9lang']);
     const result = await backfillEchoText({
       store,
-      scan: () => ({ sessionAll: async () => [row(NOW - DAY + 200, card)] }),
+      scan: () => ({ readSession: async () => [row(NOW - DAY + 200, card)] }),
       logger: { info: () => {}, warn: () => {} } as never,
       now: () => NOW,
     });
@@ -130,7 +130,7 @@ describe('backfillEchoText', () => {
     const result = await backfillEchoText({
       store,
       scan: () => ({
-        sessionAll: async (sessionId: string) => {
+        readSession: async (sessionId: string) => {
           if (sessionId === 's1') throw new Error('404');
           return [row(NOW - DAY, card)];
         },
@@ -144,7 +144,7 @@ describe('backfillEchoText', () => {
   it('无扫描面或无待补条目时整段休眠', async () => {
     expect(await backfillEchoText({ store, scan: () => undefined, logger: { info: () => {}, warn: () => {} } as never, now: () => NOW })).toMatchObject({ ran: false, filled: 0 });
     store.record({ sessionId: 's1', agentId: 'a1', at: NOW - DAY, kind: 'injected', preview: '摘要', text: '原文' });
-    expect(await backfillEchoText({ store, scan: () => ({ sessionAll: async () => [] }), logger: { info: () => {}, warn: () => {} } as never, now: () => NOW })).toMatchObject({ ran: false, pending: 0 });
+    expect(await backfillEchoText({ store, scan: () => ({ readSession: async () => [] }), logger: { info: () => {}, warn: () => {} } as never, now: () => NOW })).toMatchObject({ ran: false, pending: 0 });
   });
 });
 

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## Unreleased — 0.4-only (DRSC removed)
+
+- **dsh-spirit now uses only official session services**: full-text search via `ctx.sessionSearch` (one representative hit per session across sessions, `searchSession` within the current session) and raw log reads via `ctx.sessionQuery.readSession`. History candidate mapping moved to `src/official/hits.ts`; new source anchors are `session:<sessionId>:<seq>` while legacy `drsc:` anchors remain readable.
+- **Redaction**: added the official gateway `src/official/session.ts` and `src/util/redact.ts` (pure functions ported from DRSC `src/redact.ts`); snippets and raw-event text are redacted at the gateway exit.
+- **Backfills**: `echo/text-backfill.ts` and `ontology/backfill.ts` now extract user/assistant text from official `readSession` raw events, keeping signature/time fallback/redaction; `DrscClient.sessionAll` is gone.
+- **DRSC removal**: deleted `src/drsc/*`, removed `DrscClient`/`DrscProbe` wiring and `drsc.baseUrl/probeCacheTtlMs/timeoutMs` config; `drsc.enabled` remains only as the legacy alias for the history-recall switch. Removed DRSC install/upgrade/disable guidance and `drscHint.*` copy from the panel; the status row now shows official session-service availability.
+- **Declarations and gates**: `engines.dsh` and `@deepseek-ai/dsh-*` peers narrowed to `>=0.4.0-rc.1 <0.5.0-0`; removed DRSC peer/pluginDependencies, added optional peers for official session-search/session-query; full typecheck/lint/test/build/smoke pass.
+
 ## 0.13.138 (2026-12-25)
 
 ### Fixed

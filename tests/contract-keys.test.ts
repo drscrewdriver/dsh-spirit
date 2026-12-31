@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { checkCompat } from '../scripts/compat-precheck.mjs';
 
 import { SPIRIT_DEFAULTS, SPIRIT_RANGES, SPIRIT_VERSION } from '../src/contract.js';
-import { RANGE_KEYS, SCHEMA_FIELD_KEYS, spiritSchema } from '../src/config.js';
+import { RANGE_KEYS, SCHEMA_FIELD_KEYS, effectiveCfg, spiritSchema } from '../src/config.js';
 import { NOTICE_WORDS_ZH, TRIGGER_WORDS_ZH, VOICE_WORDS } from '../src/words.js';
 import { VOICE_TIERS } from '../src/types.js';
 import { zh } from '../client/src/copy.js';
@@ -66,6 +66,18 @@ describe('contract ⇄ schema 键集对齐', () => {
       expect(value as number, key).toBeLessThanOrEqual(hi);
     }
   });
+
+  it('旧的 DRSC HTTP/探测配置键被安全忽略，drsc.enabled 保留为历史回忆别名', () => {
+    const parsed = spiritSchema({
+      ...SPIRIT_DEFAULTS,
+      drsc: { enabled: false, baseUrl: 'http://127.0.0.1:8080', probeCacheTtlMs: 15000, timeoutMs: 5000 },
+    } as never) as unknown as Parameters<typeof effectiveCfg>[0];
+    const merged = effectiveCfg(parsed, SPIRIT_DEFAULTS.live) as unknown as { drsc: Record<string, unknown> };
+    expect(merged.drsc).toEqual({ enabled: false });
+    const defaults = spiritSchema({} as never) as unknown as { drsc: Record<string, unknown> };
+    expect(defaults.drsc).toEqual({ enabled: true });
+    expect(SPIRIT_DEFAULTS.drsc).toEqual({ enabled: true });
+  });
 });
 
 describe('版本号同串', () => {
@@ -87,7 +99,7 @@ describe('版本号同串', () => {
     expect(pkg.engines.dsh).toBe(manifest.engines.dsh);
   });
 
-  it('声明 range 合法且整体落在 0.2.x–0.4.x（委托 compat-precheck 单源，不再复一份枚举）', () => {
+  it('声明 range 合法且整体落在 0.4.x（委托 compat-precheck 单源，不再复一份枚举）', () => {
     // 宽 range（如 `>=0.2.0-rc.1 <0.5.0-0`）的“有界”判定归一交给 checkCompat：
     // 它同时核“覆盖已测预发布线（含 0.4.0-alpha.1/alpha.2/alpha.3/rc.1）+ 不溢出 0.1.x/0.5.0+ + peers 逐线满足且标 optional + 版本同串”。
     expect(checkCompat(pkg as never, manifest as never)).toEqual([]);

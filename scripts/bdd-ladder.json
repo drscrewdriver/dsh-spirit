@@ -184,8 +184,8 @@
     },
     {
       "index": 14,
-      "src": "src/drsc/client.ts",
-      "mirror": "bdd/drsc/client.feature",
+      "src": "src/official/session.ts",
+      "mirror": "bdd/official/session.feature",
       "version": "0.13.29",
       "rcVersion": "0.13.29-rc.1",
       "type": "B",
@@ -196,8 +196,8 @@
     },
     {
       "index": 15,
-      "src": "src/drsc/probe.ts",
-      "mirror": "bdd/drsc/probe.feature",
+      "src": "src/util/redact.ts",
+      "mirror": "bdd/util/redact.feature",
       "version": "0.13.30",
       "rcVersion": "0.13.30-rc.1",
       "type": "B",
@@ -208,8 +208,8 @@
     },
     {
       "index": 16,
-      "src": "src/drsc/segments.ts",
-      "mirror": "bdd/drsc/segments.feature",
+      "src": "src/official/hits.ts",
+      "mirror": "bdd/official/hits.feature",
       "version": "0.13.31",
       "rcVersion": "0.13.31-rc.1",
       "type": "B",
@@ -1468,8 +1468,8 @@
     },
     {
       "index": 121,
-      "src": "src/drsc/facade.ts",
-      "mirror": "bdd/drsc/facade.feature",
+      "src": "src/util/base-url.ts",
+      "mirror": "bdd/util/base-url.feature",
       "version": "0.13.136",
       "rcVersion": "0.13.136-rc.1",
       "type": "B",

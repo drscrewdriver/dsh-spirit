@@ -46,22 +46,16 @@ describe('client 文案', () => {
     expect(COPY_KEYS.length).toBe(zhKeys.length);
   });
 
-  it('drscHint 文案分流：401 是「库在跑、认证挡住」，不可达才查安装；保留可复制命令', () => {
-    const en = DICTS.en;
-    expect(zh['drscHint.title']).not.toContain('没在跑');
-    expect(en['drscHint.title']).not.toContain('not running');
-    expect(zh['drscHint.title']).toContain('暂不可用');
-    expect(en['drscHint.title']).toContain('unavailable');
-    for (const dict of [zh, en]) {
-      expect(dict['drscHint.guide']).toContain('401');
-      expect(dict['drscHint.guide']).toContain('dsh plugin add dsh-reference-session-collector');
+  it('不再引导安装/升级/禁用 DRSC（官方会话服务由宿主提供，状态只剩可用性）', () => {
+    for (const dict of [zh, DICTS.en]) {
+      const keys = Object.keys(dict);
+      expect(keys.filter((key) => key.startsWith('drscHint'))).toEqual([]);
+      const values = Object.values(dict).join('\n');
+      expect(values).not.toContain('dsh-reference-session-collector');
+      expect(values).not.toContain('dsh plugin add');
     }
-    expect(zh['drscHint.guide']).toContain('已在运行');
-    expect(zh['drscHint.guide']).toContain('不可达');
-    expect(en['drscHint.guide']).toContain('already running');
-    expect(en['drscHint.guide']).toContain('unreachable');
-    expect(zh['drscHint.seaShort']).not.toContain('不可达');
-    expect(en['drscHint.seaShort']).not.toContain('unreachable');
+    expect(zh['panel.drsc']).toBe('历史检索');
+    expect(DICTS.en['panel.drsc']).toBe('History lane');
   });
 
   it('未知语言退 zh（宿主语言早于字典时不能报错也不能空）', () => {

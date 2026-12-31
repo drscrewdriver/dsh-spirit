@@ -138,9 +138,6 @@ export const spiritSchema: ConfigSchema = Schema.object({
   }),
   drsc: Schema.object({
     enabled: bool(SPIRIT_DEFAULTS.drsc.enabled),
-    baseUrl: str(SPIRIT_DEFAULTS.drsc.baseUrl),
-    probeCacheTtlMs: num('drsc.probeCacheTtlMs', SPIRIT_DEFAULTS.drsc.probeCacheTtlMs),
-    timeoutMs: num('drsc.timeoutMs', SPIRIT_DEFAULTS.drsc.timeoutMs),
   }),
   // 星海老化尺度（图上亮度专用，与注入侧的注意力尺度分开；理由见 contract.ts 的注释）
   sea: Schema.object({
@@ -235,8 +232,6 @@ export const SCHEMA_FIELD_KEYS: readonly string[] = [
   'capture.gapThresholdMs',
   'capture.cooldownMs',
   'drsc.enabled',
-  'drsc.baseUrl',
-  'drsc.probeCacheTtlMs',
   'sea.agingHalfLifeMs',
   'owner.syncIntervalMs',
   'owner.budgetBytes',
@@ -259,7 +254,6 @@ export const SCHEMA_FIELD_KEYS: readonly string[] = [
   'distill.vector.apiKey',
   'distill.vector.model',
   'distill.vector.dimensions',
-  'drsc.timeoutMs',
   'txn.enabled',
   'txn.batchMin',
   'txn.maxCardLineChars',
@@ -431,7 +425,8 @@ export function effectiveCfg(cfg: SpiritConfig, live?: SpiritLiveSettings): Spir
       recentK: live.recentK,
       crossSessionM: live.crossSessionM,
     },
-    drsc: { ...cfg.drsc, enabled: cfg.drsc.enabled && live.drscEnabled },
+    // 只保留历史回忆开关；旧 drsc.baseUrl/probeCacheTtlMs/timeoutMs 在生效视图里剥除（0.4 线不再有 HTTP 探测面）。
+    drsc: { enabled: cfg.drsc.enabled && live.drscEnabled },
     recall: {
       ...cfg.recall,
       timeoutMs: live.recallTimeoutMs,

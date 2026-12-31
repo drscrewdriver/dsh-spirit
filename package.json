@@ -20,10 +20,7 @@
     },
     "client": {
       "platform": "web"
-    },
-    "pluginDependencies": [
-      "dsh-reference-session-collector"
-    ]
+    }
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/build-client.mjs",
@@ -72,7 +69,7 @@
   ],
   "engines": {
     "node": ">=22.16.0",
-    "dsh": ">=0.2.0-rc.1 <0.5.0-0"
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
@@ -86,14 +83,15 @@
     "@node-rs/jieba": "^2.0.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-agent": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-session": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-settings": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.1 <0.5.0-0",
-    "dsh-reference-session-collector": ">=0.2.5 <0.4.0-0",
+    "@deepseek-ai/dsh-agent": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-session": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-session-query": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-session-search": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.1 <0.5.0-0",
     "dsh-prime-memory": ">=0.37.0 <0.5.0-0"
   },
   "peerDependenciesMeta": {
@@ -112,13 +110,16 @@
     "@deepseek-ai/dsh-settings": {
       "optional": true
     },
+    "@deepseek-ai/dsh-session-query": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-search": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-system-prompt": {
       "optional": true
     },
     "@deepseek-ai/dsh-tools": {
-      "optional": true
-    },
-    "dsh-reference-session-collector": {
       "optional": true
     },
     "dsh-prime-memory": {

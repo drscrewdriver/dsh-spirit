@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { openSpiritDb } from '../src/db/open.js';
 import { SPIRIT_DEFAULTS, type SpiritConfig } from '../src/contract.js';
-import type { DrscSessionRow } from '../src/drsc/client.js';
+import type { OfficialSessionRow } from '../src/official/session.js';
 import { BackfillRunner, rowsToSignals, BACKFILL_DONE_KEY, type BackfillScan } from '../src/ontology/backfill.js';
 import type { OntologyExtractor } from '../src/ontology/extractor.js';
 import type { OntologySignals } from '../src/ontology/watcher.js';
@@ -32,8 +32,8 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-function row(seq: number, turn: number, kind: string, text: string, time = 1_000 + seq): DrscSessionRow {
-  return { seq, turn, step: 0, kind, role: kind === 'user/message' ? 'user' : 'assistant', time, text } as DrscSessionRow;
+function row(seq: number, turn: number, kind: string, text: string, time = 1_000 + seq): OfficialSessionRow {
+  return { seq, turn, step: 0, kind, role: kind === 'user/message' ? 'user' : 'assistant', time, text } as OfficialSessionRow;
 }
 
 function freshDb(): DatabaseSync {
@@ -89,14 +89,14 @@ describe('rowsToSignals', () => {
 });
 
 describe('BackfillRunner', () => {
-  function fakeScan(sessions: Record<string, DrscSessionRow[]>): BackfillScan {
+  function fakeScan(sessions: Record<string, OfficialSessionRow[]>): BackfillScan {
     const ids = Object.keys(sessions);
     return {
       async sessions(offset: number, limit: number) {
         const slice = ids.slice(offset, offset + limit);
         return { total: ids.length, rows: slice.map((sessionId) => ({ sessionId, cwd: 'E:/proj' })) };
       },
-      async sessionAll(sessionId: string) {
+      async readSession(sessionId: string) {
         return sessions[sessionId] ?? [];
       },
     };
@@ -222,7 +222,7 @@ describe('BackfillRunner', () => {
       async sessions() {
         return { total: 2, rows: [{ sessionId: 's1' }, { sessionId: 's2' }] };
       },
-      async sessionAll(sessionId: string) {
+      async readSession(sessionId: string) {
         return sessionId === 's1' ? [row(1, 1, 'user/message', 'A')] : [row(2, 1, 'user/message', 'B')];
       },
     };
@@ -236,13 +236,13 @@ describe('BackfillRunner', () => {
 });
 
 // 复用 fakeScan 工厂（提升可读性）
-function fakeScanFor(sessions: Record<string, DrscSessionRow[]>): BackfillScan {
+function fakeScanFor(sessions: Record<string, OfficialSessionRow[]>): BackfillScan {
   const ids = Object.keys(sessions);
   return {
     async sessions(offset: number, limit: number) {
       return { total: ids.length, rows: ids.slice(offset, offset + limit).map((sessionId) => ({ sessionId, cwd: 'E:/proj' })) };
     },
-    async sessionAll(sessionId: string) {
+    async readSession(sessionId: string) {
       return sessions[sessionId] ?? [];
     },
   };

@@ -11,8 +11,8 @@ import { compileTurn } from '../src/experience/compile.js';
 import { previousTone } from '../src/experience/cross-session.js';
 import { recentLines } from '../src/recall/recent.js';
 import { queryWorthRecall, recallHistory } from '../src/recall/history.js';
-import { DrscClient } from '../src/drsc/client.js';
-import { DrscProbe } from '../src/drsc/probe.js';
+import { OfficialSessionGateway } from '../src/official/session.js';
+import type { OfficialSearchMatch, OfficialSessionSearchLike } from '../src/official/session.js';
 import { ExperienceStore } from '../src/store/experience.js';
 import { SessionModeStore } from '../src/store/session-modes.js';
 import { openSpiritDb } from '../src/db/open.js';
@@ -213,7 +213,7 @@ describe('SessionModeStore', () => {
   });
 });
 
-describe('历史路（真实库 + 假 DRSC）', () => {
+describe('历史路（真实库 + 官方会话网关 fake）', () => {
   let dir = '';
   /** 开过的句柄全部记下来：只存最后一个会让第二个库泄漏，Windows 下 rmSync 直接 EBUSY。 */
   const handles: DatabaseSync[] = [];
@@ -237,7 +237,31 @@ describe('历史路（真实库 + 假 DRSC）', () => {
     return new ExperienceStore({ db: opened.db, logger });
   }
 
-  it('无 DRSC 时只用自家条目；命中不到就整段空', async () => {
+  function officialGateway(
+    opts: {
+      searchItems?: Array<{ sessionId: string; match: OfficialSearchMatch }>;
+      withinItems?: OfficialSearchMatch[];
+      failSearch?: boolean;
+    },
+  ): { gateway: OfficialSessionGateway; calls: Array<{ method: string; args: unknown[] }> } {
+    const calls: Array<{ method: string; args: unknown[] }> = [];
+    const service: OfficialSessionSearchLike = {
+      capabilities: () => ({ enabled: true, indexedFields: ['prompt', 'response'], maxLimit: 50 }),
+      search: async (query) => {
+        calls.push({ method: 'search', args: [query] });
+        if (opts.failSearch === true) throw new Error('ECONNREFUSED');
+        return { items: opts.searchItems ?? [] };
+      },
+      searchSession: async (query) => {
+        calls.push({ method: 'searchSession', args: [query] });
+        if (opts.failSearch === true) throw new Error('ECONNREFUSED');
+        return { items: opts.withinItems ?? [] };
+      },
+    };
+    return { gateway: new OfficialSessionGateway({ getSearch: () => service }), calls };
+  }
+
+  it('无官方检索时只用自家条目；命中不到就整段空', async () => {
     const s = store();
     s.append({ id: 'k1', sessionId: 's1', workspaceId: 'w1', turnSeq: 1, tsMs: 5, personaRevision: 1 }, {
       trigger: 'tool_failure', notice: 'environment', reaction: 'mild', text: 'pnpm-build 那下没成。', lane: 'live', fact: { tool: 'pnpm-build' },
@@ -251,27 +275,43 @@ describe('历史路（真实库 + 假 DRSC）', () => {
     expect(miss.laneUsed).toBe('none');
   });
 
-  it('DRSC 可用时补历史原文；不可用/超时都不编造', async () => {
+  it('官方检索可用时补历史原文；不可用/超时都不编造', async () => {
     const s = store();
-    const fetchImpl = (async () => ({ ok: true, json: async () => ({ ok: true, hits: [
-      { session_id: 's0', seq: 9, kind: 'user/message', rank: 0, snippet: '先把投递的事放一放', time: 1, on_surface: 1, turn: 2 },
-      { session_id: 's0', seq: 10, kind: 'user/message', rank: 1, snippet: `${SPIRIT_CARD_SIGNATURE} 混进来的自家卡`, time: 2, on_surface: 1, turn: 2 },
-    ] }) })) as unknown as typeof fetch;
-    const client = new DrscClient({ fetchImpl });
-    const probe = new DrscProbe({ client, enabled: () => true, ttlMs: () => 15_000 });
-    const result = await recallHistory({ store: s, client, probe }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 ** 12 });
+    const { gateway } = officialGateway({ searchItems: [
+      { sessionId: 's0', match: { field: 'prompt', seq: 9, time: 1, snippet: '先把投递的事放一放' } },
+      { sessionId: 's0', match: { field: 'prompt', seq: 10, time: 2, snippet: `${SPIRIT_CARD_SIGNATURE} 混进来的自家卡` } },
+    ] });
+    const result = await recallHistory({ store: s, gateway }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 ** 12 });
     expect(result.excerpts).toEqual(['先把投递的事放一放']);
     expect(result.excerpts.some((text) => isOwnCardText(text))).toBe(false);
-    expect(result.sourceRefs[0]).toBe('drsc:s0:9');
+    expect(result.sourceRefs[0]).toBe('session:s0:9');
     expect(result.laneUsed).toBe('drsc');
 
-    const deadProbe = new DrscProbe({ client: new DrscClient({ fetchImpl: (async () => { throw new Error('ECONNREFUSED'); }) as unknown as typeof fetch }), enabled: () => true, ttlMs: () => 0 });
-    const off = await recallHistory({ store: s, client, probe: deadProbe }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 });
+    const unavailable = new OfficialSessionGateway();
+    const off = await recallHistory({ store: s, gateway: unavailable }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 });
     expect(off.excerpts).toEqual([]);
     expect(off.laneUsed).toBe('none');
+
+    const dead = officialGateway({ failSearch: true }).gateway;
+    const failed = await recallHistory({ store: s, gateway: dead }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 });
+    expect(failed.excerpts).toEqual([]);
+    expect(failed.laneUsed).toBe('drsc-timeout');
   });
 
-  it('同句只留一次：两条同文案条目与“自家+DRSC 同句”都不重复进卡', async () => {
+  it('当前会话给 sessionId 时走 searchSession（会话内多命中），锚点仍带 sessionId+seq', async () => {
+    const s = store();
+    const { gateway, calls } = officialGateway({ withinItems: [
+      { field: 'response', seq: 3, time: 1, snippet: '会话内的第一句' },
+      { field: 'prompt', seq: 7, time: 2, snippet: '会话内的第二句' },
+    ] });
+    const result = await recallHistory({ store: s, gateway }, { query: '会话内', sessionId: 'cur', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 });
+    expect(calls.map((call) => call.method)).toEqual(['searchSession']);
+    expect(result.excerpts).toEqual(['会话内的第一句', '会话内的第二句']);
+    expect(result.sourceRefs).toEqual(['session:cur:3', 'session:cur:7']);
+    expect(result.laneUsed).toBe('drsc');
+  });
+
+  it('同句只留一次：两条同文案条目与“自家+官方检索同句”都不重复进卡', async () => {
     /**
      * 真机实采到的形状：两个会话各一条 `tool_failure`，而同一触发器编译出的文案相同
      * ⇒ 卡里连着两行一模一样的「想起：…」。不去重不只难看：它白占卡片预算，
@@ -283,7 +323,7 @@ describe('历史路（真实库 + 假 DRSC）', () => {
         trigger: 'tool_failure', notice: 'environment', reaction: 'mild', text: '手边的动作没成。', lane: 'live', fact: { tool: 'read' },
       });
     }
-    // 两腿汇合处也要去重：DRSC 拉回同一句时不能把它当第二段再发。
+    // 两腿汇合处也要去重：官方检索拉回同一句时不能把它当第二段再发。
     // 与上面共库（`store()` 每次开的是同一个文件），所以这句用**不同的工具名**，
     // 否则 'read' 这个 cue 会把两组查询串在一起。
     s.append({ id: 'd9', sessionId: 'sx', workspaceId: 'w1', turnSeq: 1, tsMs: 6, personaRevision: 1 }, {
@@ -291,13 +331,11 @@ describe('历史路（真实库 + 假 DRSC）', () => {
     });
     const local = await recallHistory({ store: s }, { query: 'read', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 });
     expect(local.excerpts, '三条同文案条目只该留一行（真机卡里出过两行一样的）').toEqual(['手边的动作没成。']);
-    const fetchImpl = (async () => ({ ok: true, json: async () => ({ ok: true, hits: [
-      { session_id: 's0', seq: 9, kind: 'user/message', rank: 0, snippet: '先把投递的事放一放', time: 1, on_surface: 1, turn: 2 },
-      { session_id: 's0', seq: 11, kind: 'user/message', rank: 1, snippet: '另一句没见过的', time: 3, on_surface: 1, turn: 3 },
-    ] }) })) as unknown as typeof fetch;
-    const client = new DrscClient({ fetchImpl });
-    const probe = new DrscProbe({ client, enabled: () => true, ttlMs: () => 15_000 });
-    const merged = await recallHistory({ store: s, client, probe }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 ** 12 });
+    const { gateway } = officialGateway({ searchItems: [
+      { sessionId: 's0', match: { field: 'prompt', seq: 9, time: 1, snippet: '先把投递的事放一放' } },
+      { sessionId: 's0', match: { field: 'prompt', seq: 11, time: 3, snippet: '另一句没见过的' } },
+    ] });
+    const merged = await recallHistory({ store: s, gateway }, { query: '投递', limit: 3, maxCharsPerEntry: 120, timeoutMs: 500, now: 10 ** 12 });
     expect(merged.excerpts).toEqual(['先把投递的事放一放', '另一句没见过的']);
     expect(merged.laneUsed).toBe('local+drsc');
   });

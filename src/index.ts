@@ -33,8 +33,8 @@ import { BiasStore } from './store/bias.js';
 import { PersonaStore } from './persona/store.js';
 import { SessionModeStore } from './store/session-modes.js';
 import { TurnWatcher } from './experience/watcher.js';
-import { DrscClient } from './drsc/client.js';
-import { DrscProbe } from './drsc/probe.js';
+import { createOfficialSessionGateway } from './official/session.js';
+import { VERDICT_OK, VERDICT_SKIPPED, VERDICT_WARN, type SpiritVerdict } from './types.js';
 import { PrimeClient } from './prime/client.js';
 import { OwnerSyncService } from './prime/sync.js';
 import { OwnerProfileStore } from './store/owner.js';
@@ -215,22 +215,21 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     },
   });
 
-  /**
-   * 宿主 webServer 端口（面板路由挂载时回填）。DRSC 缺省基址靠它：collector 的 API
-   * 与面板同源同端口，而 `dsh web` 端口是挑的（真宿主本次在 3080）。
-   */
+  /** 宿主 webServer 端口（面板路由挂载时回填；prime 客户端基址靠它）。 */
   let webPort: number | undefined;
-  const client = config.drsc.enabled
-    ? new DrscClient({
-        baseUrl: config.drsc.baseUrl,
-        timeoutMs: config.drsc.timeoutMs,
-        trustedHosts: () => readTrustedHosts(ctx),
-        localPort: () => webPort,
-      })
-    : undefined;
-  const probe = client
-    ? new DrscProbe({ client, enabled: () => cfg().drsc.enabled && live().drscEnabled, ttlMs: () => cfg().drsc.probeCacheTtlMs })
-    : undefined;
+  // 官方会话服务网关（0.4 线）：检索走 sessionSearch，正文读走 sessionQuery.readSession。
+  // 服务可能晚于本插件就绪 ⇒ 网关每次调用现取；配置关闭 ⇒ 调用方整段省略历史路。
+  const official = createOfficialSessionGateway(ctx);
+  const historyOn = (): boolean => eff().drsc.enabled;
+  const officialVerdict = (): SpiritVerdict => {
+    if (!historyOn()) return VERDICT_SKIPPED;
+    try {
+      const caps = official.capabilities();
+      return caps.search && caps.read ? VERDICT_OK : VERDICT_WARN;
+    } catch {
+      return VERDICT_WARN;
+    }
+  };
 
   // 主人背景档案（v0.3.2）：DB 权威 + prime-memory 同步。基址跟 webPort 同源（真宿主实测：
   // 端口是挑的）；prime 未装 ⇒ 探测失败 ⇒ 同步跳过，功能整体休眠不报错。
@@ -424,7 +423,7 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
       store,
       watcher,
       modes,
-      history: { store, ...(client ? { client } : {}), ...(probe ? { probe } : {}) },
+      history: { store, ...(historyOn() ? { gateway: official } : {}) },
       logger,
       recentEntries: (sessionId, k) => store.recent(sessionId, k),
       // 事务轨注入面（Phase 4）：关轨 ⇒ undefined（卡不带事务段、指纹不变，零副作用）；
@@ -494,8 +493,8 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     personas.current(),
   );
 
-  // DRSC 探测结论：面板要如实显示。探测本身有 TTL 缓存，不在每轮路径上打网络。
-  const drscVerdict = () => (probe === undefined ? ('skipped' as const) : probe.lastVerdict());
+  // 官方会话服务可用性结论：面板要如实显示（能力检测是同步内存读，不打网络）。
+  const drscVerdict = (): SpiritVerdict => officialVerdict();
 
   ctx.on('agent/created', () => {
     // 人格可能由用户在运行期改：每轮现取，不留旧 salience
@@ -712,9 +711,6 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     isAborted: (payload) => (payload as { signal?: { aborted?: boolean } }).signal?.aborted === true,
     afterOutcome: (input, outcome) => {
       const diag = spirit.diagOf(input.agentId);
-      // 段数与判定取自同一次探测结果（一次取值）：分两次调用可能落到不同缓存轮次，
-      // 面板就会出现「可用 · 12 段」而判定其实是上一轮的。
-      const segments = probe?.lastSegments();
       stats.note({
         agentId: input.agentId,
         sessionId: input.sessionId,
@@ -724,7 +720,6 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
         entryCount: diag.entryCount,
         mood: diag.mood,
         drscVerdict: drscVerdict(),
-        ...(segments === undefined ? {} : { drscSegments: segments }),
         degraded: !store.persistent,
         ...(diag.tendency !== undefined ? { tendency: diag.tendency } : {}),
       });
@@ -793,13 +788,15 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
     },
   });
 
-  // 回响原文回填（v0.8.3）：v12 之前落的行只有摘要没原文，原文还在 DRSC 会话日志里。
+  // 回响原文回填（v0.8.3）：v12 之前落的行只有摘要没原文，原文还在官方会话日志里。
   // 启动后错峰跑一次（近 7 天），补完就不再跑；扫描/库缺席 ⇒ 直接休眠，不影响启动。
   const runEchoTextBackfill = (): void => {
     const timer = setTimeout(() => {
       void backfillEchoText({
         store: echoRecall,
-        scan: () => (client === undefined ? undefined : { sessionAll: (sessionId) => client.sessionAll(sessionId) }),
+        scan: () => (!historyOn() || !official.capabilities().read
+          ? undefined
+          : { readSession: (sessionId) => official.readSession(sessionId) }),
         logger,
       }).catch((err: unknown) => {
         logger.warn(`回响原文回填失败（已忽略）：${err instanceof Error ? err.message : String(err)}`);
@@ -934,6 +931,6 @@ export async function apply(ctx: Context, config: SpiritConfig): Promise<void> {
   });
 
   logger.info(
-    `[spirit] 已装载 entry=${SPIRIT_ENTRY_ID} 存储=${db ? 'sqlite' : '内存降级'} 历史路=${client ? '开（待探测）' : '关'} section=${caps.systemPromptSection ? '可用' : '不可用'}`,
+    `[spirit] 已装载 entry=${SPIRIT_ENTRY_ID} 存储=${db ? 'sqlite' : '内存降级'} 历史路=${historyOn() ? '开' : '关'} section=${caps.systemPromptSection ? '可用' : '不可用'}`,
   );
 }

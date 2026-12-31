@@ -48,7 +48,7 @@ recalled: let's park the submission thing for now
 
 ## Install
 
-Requires Node ≥ 22.16 (`node:sqlite` builtin) and DSH 0.2.x.
+Requires Node ≥ 22.16 (`node:sqlite` builtin) and DSH 0.4.0-rc.1–0.4.x (`>=0.4.0-rc.1 <0.5.0-0`).
 
 ```bash
 dsh plugin --profile web add dsh-spirit
@@ -59,9 +59,12 @@ Restart the host. Settings render automatically from the volatile config section
 a `Mood · on / record-only / off` pill, and Settings gains a top-level **Journal** section (read-only
 projection, titled so it cannot be mistaken for a fact log).
 
-The history lane uses **dsh-reference-session-collector (DRSC)** but never requires it: without it,
-only the live recency lane runs — no errors, nothing invented. spirit calls only its `op` surface
-(`status` / `session` / `search`) and **never reads its database file**.
+The history lane uses the host's official session services: `ctx.sessionSearch` for full-text
+search (one representative hit per session across sessions, `searchSession` within the current
+session) and `ctx.sessionQuery.readSession` for raw logs. When those services are unavailable only
+the live recency lane runs — no errors, nothing invented. dsh-reference-session-collector is no
+longer a dependency. Raw text from the official read surface is passed through `redactSecrets`
+before entering any prompt or card.
 
 ## Sub-path reverse-proxy deployments (issue #1)
 
@@ -170,7 +173,7 @@ provider prove the pipeline runs (this repo measured it that way), they are not 
 Key names and defaults live in exactly one place: [`src/contract.ts`](src/contract.ts) (deployment
 contract; do not rename). Common knobs: `card.maxBytes`, `card.recentK`, `card.crossSessionM`,
 `recall.halfLifeMs`, `recall.timeoutMs`, `tier.stepCap`, `tier.staleAfterMs`,
-`journal.retentionDays`, `drsc.enabled`. Each has a one-line note in [`cordis.patch.yml`](cordis.patch.yml).
+`journal.retentionDays`, `drsc.enabled` (retained as the legacy key alias for the history-recall switch). Each has a one-line note in [`cordis.patch.yml`](cordis.patch.yml).
 
 Data directory: `$DSH_HOME/spirit` (`spirit.db`, `persona.json`, `persona-history.jsonl`,
 `session-modes.json`, `archive/`).
@@ -189,7 +192,7 @@ Rumination (distillation) only owns **temperature**: the static `distill.tempera
 
 - History recall has a **scan window**: the candidate pool is the most recent 5000 rows. `LIKE '%…%'`
   cannot use an index, the store is append-only (rows are never deleted), and this lookup runs
-  **synchronously** on pre-step — `recall.timeoutMs` only covers the async DRSC call, not local
+  **synchronously** on pre-step — `recall.timeoutMs` only covers the async official `sessionSearch` call, not local
   SQLite. Older entries are reachable through journal paging / export, not automatic recall
 
 - No long-range emotion retrieval, knowledge graph, conflict adjudication or persona self-evolution

@@ -4,7 +4,7 @@
  * 为什么要单独一条路：
  * - v11 落档只存了 preview（侧栏一行）；v12 才开始存 text（查看器整张卡）。
  *   于是升级前落的行 text=''，查看器只能回退「早期落档无原文（只有摘要）」。
- * - 原文其实还在：DRSC 会话日志里那条 `<system-reminder>` 卡是原样留着的（spirit 注入的是
+ * - 原文其实还在：官方会话日志里那条 `<system-reminder>` 卡是原样留着的（spirit 注入的是
  *   一条 message，不是改别的东西）。所以能按「摘要相同」或「时间最近」把它捞回来。
  *
  * 纪律：
@@ -13,7 +13,8 @@
  * - 只认标记 `SPIRIT_CARD_SIGNATURE`，不猜别的东西是卡；
  * - 库/扫描不可用 ⇒ 整段休眠（不上报失败，不阻塞启动）。
  */
-import type { DrscSessionRow } from '../drsc/client.js';
+import type { OfficialSessionRow } from '../official/session.js';
+import { redactSecrets } from '../util/redact.js';
 import { previewOfEcho } from '../echo-log.js';
 import { SPIRIT_CARD_SIGNATURE } from '../slot/render.js';
 import type { MinimalLogger } from '../persona/store.js';
@@ -31,7 +32,7 @@ const TIME_TOLERANCE_LOOSE_MS = 10 * 60_000;
 const CARD_LIMIT = 200;
 
 export interface EchoTextScan {
-  sessionAll(sessionId: string): Promise<DrscSessionRow[]>;
+  readSession(sessionId: string): Promise<OfficialSessionRow[]>;
 }
 
 export interface EchoTextBackfillDeps {
@@ -59,17 +60,19 @@ interface CardCandidate {
   used: boolean;
 }
 
-/** 一条 DRSC 行是不是回响卡（只认签名行，不认「状态：」这种可能出现在别处的词）。 */
-function isEchoCard(row: DrscSessionRow): boolean {
+/** 一条官方行是不是回响卡（只认签名行，不认「状态：」这种可能出现在别处的词）。 */
+function isEchoCard(row: OfficialSessionRow): boolean {
   return typeof row.text === 'string' && row.text.includes(SPIRIT_CARD_SIGNATURE);
 }
 
 /** 从会话日志里挑出所有回响卡（按时间升序，单会话有顶）。 */
-export function cardsOf(rows: readonly DrscSessionRow[]): CardCandidate[] {
+export function cardsOf(rows: readonly OfficialSessionRow[]): CardCandidate[] {
   const cards: CardCandidate[] = [];
   for (const row of rows) {
     if (!isEchoCard(row)) continue;
-    cards.push({ at: Number(row.time ?? 0), text: row.text, preview: previewOfEcho(row.text), used: false });
+    // 官方读面返回原文；进库前再过一遍脱敏（网关已脱敏，这里是幂等的纵深防御）。
+    const text = redactSecrets(row.text).text;
+    cards.push({ at: Number(row.time ?? 0), text, preview: previewOfEcho(text), used: false });
     if (cards.length >= CARD_LIMIT) break;
   }
   return cards.sort((left, right) => left.at - right.at);
@@ -78,7 +81,7 @@ export function cardsOf(rows: readonly DrscSessionRow[]): CardCandidate[] {
 /**
  * 摘要比对用的归一化：**吃掉所有空白**。
  *
- * DRSC 的 `redact=1` 会在分段边界插空格（实测 `线程：` 变成 `线 程：`），逐字比较
+ * 旧 DRSC 的脱敏会在分段边界插空格（实测 `线程：` 变成 `线 程：`），逐字比较
  * 会把本该匹配上的两卡判成不同人。段内文字与顺序都没变，去掉空白后仍然可靠。
  */
 function squash(text: string): string {
@@ -88,7 +91,7 @@ function squash(text: string): string {
 /**
  * 为一个待补条目挑卡：
  * 1. 摘要（归一化后）一致优先（最稳，跨重启/跨版本都对得上）；
- * 2. 摘要对不上（DRSC 侧脱敏改写过正文）才退到时间最近，且必须在容差内。
+ * 2. 摘要对不上（检索/脱敏改写过正文）才退到时间最近，且必须在容差内。
  *
  * 摘要非空却对不上时也允许时间兜底——DRSC 会把正文明文替换掉，preview 自然变了；
  * 反过来「摘要为空」（v10 行）只能走时间（用严容差）。
@@ -143,7 +146,7 @@ export async function backfillEchoText(deps: EchoTextBackfillDeps): Promise<Echo
     sessions += 1;
     let cards: CardCandidate[];
     try {
-      cards = cardsOf(await scan.sessionAll(sessionId));
+      cards = cardsOf(await scan.readSession(sessionId));
     } catch (err) {
       deps.logger.warn(`回响原文回填：会话读取失败（跳过该会话）：${err instanceof Error ? err.message : String(err)}`);
       continue;

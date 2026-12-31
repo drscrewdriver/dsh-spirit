@@ -2,6 +2,14 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 未发布 — 0.4 线（去 DRSC）
+
+- **dsh-spirit 改为只走官方会话服务**：全文检索走 `ctx.sessionSearch`（跨会话每会话代表命中 / 当前会话 `searchSession`），正文读取走 `ctx.sessionQuery.readSession`；`recall/history.ts` 的候选映射迁到 `src/official/hits.ts`，新来源锚点 `session:<sessionId>:<seq>`，读取兼容历史 `drsc:`。
+- **脱敏**：新增 `src/official/session.ts` 官方网关与 `src/util/redact.ts`（从 DRSC `src/redact.ts` 移植纯函数），检索片段与原始事件文本在出口统一脱敏。
+- **回填换源**：`echo/text-backfill.ts` 与 `ontology/backfill.ts` 改用官方 `readSession` 原始事件提取 user/assistant 文本，保留签名/时间兜底/脱敏；不再调用 `DrscClient.sessionAll`。
+- **清理 DRSC**：删除 `src/drsc/*`、`DrscClient`/`DrscProbe` 装配与 `drsc.baseUrl/probeCacheTtlMs/timeoutMs` 配置；`drsc.enabled` 仅保留为历史回忆开关旧键名别名。移除面板 DRSC 安装/升级/禁用指引与 `drscHint.*` 文案，状态行改为显示官方会话服务可用性。
+- **声明与门禁**：`engines.dsh` 与 `@deepseek-ai/dsh-*` peer 收紧到 `>=0.4.0-rc.1 <0.5.0-0`；移除 DRSC peer/pluginDependencies，新增 official session-search/session-query optional peer；full typecheck/lint/test/build/smoke 全绿。
+
 ## 0.13.139 — 2026-12-27
 
 **正式版**：与 `0.13.139-rc.2` 同构建转正（代码一致，经 rc 通道验证）。
@@ -1073,6 +1081,5 @@ WebGL2 3000 点 4.5–5.1ms（与 2D 同视角对拍验证过色带分群/边网
 - 0.2.0-rc.2 的 web 壳子**不渲染 volatile 自动表单**（没有任何 client 包读 `autoGenerate`）
   ⇒ `live.*` 热改走部署面，不在设置页上
 - 不做：长期情绪检索、图谱、矛盾裁决、人设自动演化、压缩后端接管
-
 
 

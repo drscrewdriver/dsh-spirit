@@ -5,7 +5,7 @@
 # @bdd-anchor: HistoryResult
 # @bdd-anchor: HistoryDeps
 # @bdd-anchor: recallHistory
-# @bdd-hash: 0a294c61f9d2
+# @bdd-hash: c43eeff8412d
 
 Feature: recall/history
   作为本仓维护者

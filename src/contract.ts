@@ -1477,14 +1477,11 @@ export interface SpiritConfig {
     cooldownMs: number;
   };
   drsc: {
-    /** 历史路总开关；未装 ⇒ 整段省略，不影响近因路。 */
+    /**
+     * 历史回忆开关（键名保留为历史别名，语义是官方会话检索路的总闸）。
+     * 关闭 ⇒ 历史检索整段省略，不影响近因路。
+     */
     enabled: boolean;
-    /** 显式基址；留空走宿主 trustedHosts → `http://127.0.0.1:8080`。 */
-    baseUrl: string;
-    /** 探测结果缓存时长，避免每轮打一次 status。 */
-    probeCacheTtlMs: number;
-    /** 单请求超时。 */
-    timeoutMs: number;
   };
   /**
    * 星海的**老化尺度**（v0.3 新键）。与 `recall.fadeHalfLifeMs` 故意分开：
@@ -1675,7 +1672,7 @@ export const SPIRIT_DEFAULTS: SpiritConfig = {
   tier: { stepCap: 1, staleAfterMs: 600_000 },
   journal: { retentionDays: SPIRIT_DEFAULTS_RETENTION_DAYS, dryRun: true },
   capture: { userSnippet: false, maxQuoteChars: 160, gapThresholdMs: 180_000, cooldownMs: 600_000 },
-  drsc: { enabled: true, baseUrl: '', probeCacheTtlMs: 15_000, timeoutMs: 5_000 },
+  drsc: { enabled: true },
   // 7 天：缺省下“上周的事”约半亮，“上月的事”接近沉底，与“星海看长时段”的用途对得上。
   sea: { agingHalfLifeMs: 604_800_000 },
   // 同步缺省日级；预算 400B 约容“自述两句 + 同步清单五行”，装不下就截整行（宁缺勿断）。
@@ -1722,6 +1719,7 @@ export const SPIRIT_DEFAULTS: SpiritConfig = {
     halfLifeMs: 5_400_000,
     tierStepCap: 1,
     staleAfterMs: 600_000,
+    /** 历史回忆开关的 live 别名（与 drsc.enabled 相与生效）。 */
     drscEnabled: true,
     recallMaxResults: SPIRIT_DEFAULTS_RECALL_MAX,
     retentionDays: SPIRIT_DEFAULTS_RETENTION_DAYS,
@@ -1770,8 +1768,6 @@ export const SPIRIT_RANGES: Record<string, readonly [number, number]> = {
   'capture.maxQuoteChars': [0, 400],
   'capture.gapThresholdMs': [10_000, 3_600_000],
   'capture.cooldownMs': [0, 3_600_000],
-  'drsc.probeCacheTtlMs': [1_000, 600_000],
-  'drsc.timeoutMs': [200, 20_000],
   'ledger.maxAgeMs': [0, 2_592_000_000],
   'bias.halfLifeMs': [0, 604_800_000],
   'sea.agingHalfLifeMs': [0, 7_776_000_000],
@@ -2027,7 +2023,6 @@ export interface SpiritChronicleResult {
 
 /** 插件版本（与 package.json / dsh.plugin.json 同串，由门禁核对）。 */
 export const SPIRIT_VERSION = '0.13.139';
-
 
 
 

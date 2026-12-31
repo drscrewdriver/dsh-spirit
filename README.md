@@ -97,7 +97,7 @@ spirit 只持有"我什么时候知道这件事、它在我这儿多暖"。
 
 ## 安装
 
-需要 Node ≥ 22.16（`node:sqlite` 内置），DSH 0.2.x。
+需要 Node ≥ 22.16（`node:sqlite` 内置），DSH 0.4.0-rc.1～0.4.x（`>=0.4.0-rc.1 <0.5.0-0`）。
 
 ```bash
 dsh plugin --profile web add dsh-spirit
@@ -107,8 +107,9 @@ dsh --profile web --dump-config      # 确认输出里有 dsh-spirit
 装完重启宿主。设置项由宿主按 volatile 配置自动生成表单；输入栏另有 `情绪·开 / 情绪·旁路 / 情绪·关` pill，
 设置里有顶层「手记」分节（只读投影，标题写明"非事实记录"）。
 
-历史路依赖 **dsh-reference-session-collector（DRSC）**，但它是可选的：没装就只走实时近因，不报错也不编造。
-spirit 只调用它的 `op` 面（`status` / `session` / `search`），**从不直读它的库文件**。
+历史路走宿主官方会话服务：全文检索用 `ctx.sessionSearch`（跨会话每会话代表命中 / 当前会话 `searchSession`），
+正文读取用 `ctx.sessionQuery.readSession`；官方服务不可用时只走实时近因，不报错、不编造，也不再依赖
+dsh-reference-session-collector。官方读面返回的原文在进入提示/卡片前统一过 `redactSecrets` 脱敏。
 
 ## 子路径反代部署（issue #1）
 
@@ -209,7 +210,7 @@ npm run ab -- --home "$DSH_HOME" --json   # 机读
 `recall.fadeFullMinScore`/`fadeGistMinScore`（千分位双阈值）、`recall.gistMinSalience`、
 `recall.feedbackEnabled`、`ledger.enabled`/`maxAgeMs`（未竟账，缺省关）、
 `bias.enabled`/`halfLifeMs`（条件化，缺省关）、`tier.stepCap`、`tier.staleAfterMs`、
-`journal.retentionDays`、`drsc.enabled`。
+`journal.retentionDays`、`drsc.enabled`（保留为历史回忆开关的旧键名别名）。
 每项在 [`cordis.patch.yml`](cordis.patch.yml) 的注释里都有一行说明。
 
 > ⚠ `fadeHalfLifeMs` 属 volatile 接管键：生效值永远来自 `live.fadeHalfLifeMs`，静态节同名的
@@ -266,7 +267,7 @@ grep 断言同装跑真回合。但对方证据面**原样收 assistant 发言**
 - 不做长期情绪检索的**语义层**（矛盾裁决、图谱、人设自动演化仍不在——淡出/gist 是注入侧形态，
   不是新的事实索引）；条目库依旧不建 FTS5
 - 历史检索有**扫描窗**：候选池只取最近 5000 条再过滤。理由是 `LIKE '%…%'` 用不上索引、库
-  append-only 且永不删行，而这条检索在 pre-step 上**同步**执行（`recall.timeoutMs` 只包 DRSC
+  append-only 且永不删行，而这条检索在 pre-step 上**同步**执行（`recall.timeoutMs` 只包官方 `sessionSearch`
   那次异步检索，管不到本地 SQLite）。超过这个量的旧条目走「手记」分页与导出，不进自动回忆
 - 淡出/未竟账/条件化三面**缺省全关**：实机最佳参数集尚未观察出来；开了的单会话数据只进
   派生表与卡文本，关闸后行为与 v0.1 逐字节一致（有回归用例钉住）
@@ -313,7 +314,7 @@ spirit 只做一件事：把其中**流程性**（`work_task`/`episodic`）预�
 - **查询**：问「最近/这周做了什么」用 **`spirit_history`**（时间性入口，不占 `memory_search` 配额）；
   事实/方法/坑/规则用上游 **`memory_search`**；`spirit_memory` 负责写与关键词召回（`recall/list/entity`）；
   面板「翻阅 → 记着」是三档分组，带「刷新流程档」。
-- **历史重建改读 L1（v0.8.24）**：面板「全记忆重建」不再扫会话（DRSC），改为读上游 L1 重建任务线（work_task）、
+- **历史重建改读 L1（v0.8.24）**：面板「全记忆重建」不再扫会话日志，改为读上游 L1 重建任务线（work_task）、
   交付（work_artifact）与实体（graph_nodes/repo/workspace），并重算实体别名/上游链接/知识引用；ID 由 L1 record_id 派生，重跑幂等。
 - **睡眠总结 L1**：长觉梦醒后自动重算三档生涯流程档（周/月/里程碑）。
 - **代理可记对话细节**：`spirit_memory scope=episode kind=detail`（不自动注入，靠 recall 取），面板「记着」有「对话细节」组。

@@ -5,7 +5,7 @@
 # @bdd-anchor: SCHEMA_FIELD_KEYS
 # @bdd-anchor: RANGE_KEYS
 # @bdd-anchor: PERSONA_ENUMS
-# @bdd-hash: f09308a64e2d
+# @bdd-hash: fcc7912b0536
 
 Feature: config
   作为本仓维护者

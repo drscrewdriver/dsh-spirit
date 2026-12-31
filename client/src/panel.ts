@@ -69,8 +69,6 @@ export function SpiritPanel(props: { rpc?: RpcFn } & SeatProps) {
   const [skin, setSkinState] = useState<Skin>(() => getSkin());
   // 每次渲染按当前皮肤刷新令牌属性（ensureThemeStyle 可重入，不重写样式表）
   ensureThemeStyle(skin);
-  const [guideCopied, setGuideCopied] = useState(false);
-  const guideRef = useRef<HTMLTextAreaElement | null>(null);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
   // 会话由宿主给就用给的，否则服务端挑最近有活动的（不逼客户端先拉会话列表）
@@ -152,32 +150,6 @@ export function SpiritPanel(props: { rpc?: RpcFn } & SeatProps) {
         );
       })
       .catch(() => setExportNote(copy['panel.exportFailed']));
-  };
-
-  /**
-   * DRSC 缺席指引：只展示、只给可复制文案，**绝不自动执行**（改 profile 属高危，
-   * 桌面版还会被宿主拒绝——照 prime banner 的裁决）。clipboard 失败退回选中文本。
-   */
-  const copyGuide = () => {
-    const text = copy['drscHint.guide'];
-    const fallbackSelect = () => {
-      const area = guideRef.current;
-      if (area === null) return;
-      area.focus();
-      area.select();
-      setGuideCopied(true);
-      setTimeout(() => setGuideCopied(false), 4_000);
-    };
-    if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined) {
-      navigator.clipboard.writeText(text)
-        .then(() => {
-          setGuideCopied(true);
-          setTimeout(() => setGuideCopied(false), 4_000);
-        })
-        .catch(fallbackSelect);
-    } else {
-      fallbackSelect();
-    }
   };
 
   const fade = stats?.fade;
@@ -284,35 +256,12 @@ export function SpiritPanel(props: { rpc?: RpcFn } & SeatProps) {
           { className: 'dsh-spirit-muted' },
           `${copy['panel.injected']} ${stats.injectedTurns} → ${stats.confirmedTurns} · ${stats.lastRecallHits} · ${copy['panel.confirmedHint']}`,
         ),
-        // 段数专治「连上了但库里没内容」：只说"可用"会把静默为空读成功能正常
+        // 官方会话服务可用性（只读状态；不再展示已投影段/安装指引）
         createElement(
           'p',
           { className: 'dsh-spirit-muted' },
-          `${copy['panel.drsc']}：${copy[DRSC_VERDICT_KEYS[stats.drscVerdict]]}${stats.drscSegments === undefined ? '' : ` · ${copy['panel.drscSegments']} ${stats.drscSegments}`}`,
+          `${copy['panel.drsc']}：${copy[DRSC_VERDICT_KEYS[stats.drscVerdict]]}`,
         ),
-        // DRSC 缺席提示块（v0.3.3）：只有 warn 才出（skipped 中性无据不进故障提示，
-        // 四值纪律见 src/drsc/probe.ts）；ok/fail 不渲染——fail 留给自家故障，不是依赖缺席。
-        stats.drscVerdict === 'warn'
-          ? createElement(
-            'div',
-            { className: 'dsh-spirit-hint-box' },
-            createElement('p', { className: 'dsh-spirit-h4' }, copy['drscHint.title']),
-            createElement('p', { className: 'dsh-spirit-muted' }, copy['drscHint.impact']),
-            createElement('textarea', {
-              ref: guideRef,
-              readOnly: true,
-              value: copy['drscHint.guide'],
-              rows: 3,
-              className: 'dsh-spirit-input', style: { width: '100%', boxSizing: 'border-box' as const },
-            }),
-            createElement(
-              'div',
-              { className: 'dsh-spirit-row' },
-              createElement('button', { type: 'button', className: 'dsh-spirit-btn', onClick: copyGuide }, copy['drscHint.copy']),
-              guideCopied ? createElement('span', { className: 'dsh-spirit-muted' }, copy['drscHint.copied']) : null,
-            ),
-          )
-          : null,
         // 淡出指标行（调参 SOP 的读数腿）：只在淡出真跑过时出现，关闸时不占行不编零
         fade !== undefined && fade.pool > 0
           ? createElement('p', { className: 'dsh-spirit-muted' }, `${copy['panel.fade']}：${fade.full}/${fade.gist}/${fade.held}${fade.marked > 0 ? ` · ★${fade.marked}` : ''} · ${copy['panel.churn']} ${fade.churn}`)

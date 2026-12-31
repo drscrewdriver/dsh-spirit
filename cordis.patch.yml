@@ -48,4 +48,4 @@
       #   capture:
       #     userSnippet: false       # 用户原文默认不入库
       #   drsc:
-      #     enabled: true            # 历史路依赖 DRSC；缺席即整段省略，不影响近因路
+      #     enabled: true            # 历史回忆开关（历史键名别名）；走官方 sessionSearch/sessionQuery，服务缺席即整段省略

@@ -1,5 +1,5 @@
 /**
- * 历史会话回填（Phase E）：扫既有会话日志（经 DRSC API，不直读其 db），把过去的交付补成本体记录。
+ * 历史会话回填（Phase E）：扫既有会话日志（经官方 sessionQuery 读面），把过去的交付补成本体记录。
  *
  * 为什么排在最后、且强门控（Agent C 的硬前置）：
  * - 历史正文可能含密钥/PII ⇒ 每条信号先 dropIfSecret，含密整段丢；
@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import type { SpiritConfig, SpiritBackfillStatus, SpiritBackfillRunResult } from '../contract.js';
 import type { MinimalLogger } from '../persona/store.js';
-import type { DrscSessionRow } from '../drsc/client.js';
+import type { OfficialSessionRow } from '../official/session.js';
 import { dropIfSecret } from './scrub.js';
 import { deliveryIdLikeClause } from './delivery-id.js';
 import { resolveWorkspaceId } from './workspace.js';
@@ -31,10 +31,10 @@ const QUEUE_CHUNK = 8;
 const USER_CHARS = 1200;
 const ASSISTANT_CHARS = 1200;
 
-/** DRSC 扫描面（注入以便测试用假实现；生产是 DrscClient 的薄适配）。cwd 作工作区标识（与在线 workspaceIdOfAgent 取 session header.cwd 同源）。 */
+/** 官方会话扫描面（注入以便测试用假实现；生产是官方网关的薄适配）。cwd 作工作区标识（与在线 workspaceIdOfAgent 取 session header.cwd 同源）。 */
 export interface BackfillScan {
   sessions(offset: number, limit: number): Promise<{ total: number; rows: Array<{ sessionId: string; cwd?: string }> }>;
-  sessionAll(sessionId: string): Promise<DrscSessionRow[]>;
+  readSession(sessionId: string): Promise<OfficialSessionRow[]>;
 }
 
 export interface BackfillDeps {
@@ -61,8 +61,8 @@ function clamp(text: string, maxChars: number): string {
   return Array.from(text).join('').length <= maxChars ? text : Array.from(text).slice(0, maxChars).join('');
 }
 
-/** 一会话的 DRSC 行 → 按 turn 分组的回填信号（只取 user/assistant 正文，工具/路径不回填）。 */
-export function rowsToSignals(sessionId: string, workspaceId: string, rows: readonly DrscSessionRow[]): OntologySignals[] {
+/** 一会话的官方行 → 按 turn 分组的回填信号（只取 user/assistant 正文，工具/路径不回填）。 */
+export function rowsToSignals(sessionId: string, workspaceId: string, rows: readonly OfficialSessionRow[]): OntologySignals[] {
   interface Turn { turnSeq: number; tsMs: number; user: string[]; assistant: string[] }
   const byTurn = new Map<number, Turn>();
   for (const row of rows) {
@@ -227,7 +227,7 @@ export class BackfillRunner {
           const sessionId = summary.sessionId;
           if (sessionId === '') continue;
           if (done.has(sessionId)) { sessionsSkipped += 1; continue; }
-          const rows = await scan.sessionAll(sessionId);
+          const rows = await scan.readSession(sessionId);
           // workspaceId 修复链：cwd → 同会话既有记录反查 → 全局桶（传空串会被写侧闸整批拒收——真机零记录事故根因之一）
           pending.push({ sessionId, signals: rowsToSignals(sessionId, resolveWorkspaceId(db, sessionId, summary.cwd ?? ''), rows) });
         }

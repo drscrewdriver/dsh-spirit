@@ -1,7 +1,7 @@
 /**
  * prime-memory 的只读 HTTP 客户端（主人背景档案的同步数据源）。
  *
- * 与 `drsc/client.ts` 同一套纪律，且**直接复用它的基址解析函数**——
+ * 基址解析复用 `util/base-url.ts` 的同源函数——
  * 同源优先级（显式 baseUrl > trustedHosts > 宿主 webServer 端口 > 8080）与
  * Host 头回显是宿主 apiFence 的要求，两处各抄一份迟早有一份跟不上。
  *
@@ -10,7 +10,7 @@
  * transport failure ⇒ {@link PrimeClientError}，调用方据此把同步整段跳过。
  */
 
-import { resolveDrscBaseUrl } from '../drsc/client.js';
+import { resolveHostBaseUrl } from '../util/base-url.js';
 import { loadPrimeFacade, type PrimeFacade, type PrimeFacadeLoader } from './facade.js';
 
 /** prime 的 RPC 路由前缀（与实测字面一致；不跨包 import 常量）。 */
@@ -67,7 +67,7 @@ export class PrimeClient {
 
   private base(): { url: string; hostHeader?: string } {
     const trusted = this.options.trustedHosts?.() ?? [];
-    const baseUrl = resolveDrscBaseUrl(this.options.baseUrl, trusted, this.options.localPort?.()).replace(/\/+$/u, '');
+    const baseUrl = resolveHostBaseUrl(this.options.baseUrl, trusted, this.options.localPort?.()).replace(/\/+$/u, '');
     const first = trusted.find((entry) => entry.trim() !== '')?.trim();
     return { url: `${baseUrl}${PRIME_RPC_ROUTE}`, ...(first === undefined ? {} : { hostHeader: first }) };
   }

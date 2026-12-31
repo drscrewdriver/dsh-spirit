@@ -348,11 +348,6 @@ export function SeaPanel(props: SeaPanelProps) {
     (graph?.edges ?? []).some((edge) => edge.kind === 'causal')
       ? createElement('p', { style: { margin: '6px 14px', ...MUTED_STYLE, color: '#ffaa6e' } }, copy['causal.legend'])
       : null,
-    // DRSC 短提示（v0.3.3）：只在 warn 时出现（skipped 是中性无据不进故障提示）；
-    // 完整指引在设置卡，这里只指路不开第二份 banner（两处文案不一致是最难对账的债）。
-    graph?.drscVerdict === 'warn'
-      ? createElement('p', { style: { margin: '6px 14px', ...MUTED_STYLE, color: '#ffca7a' } }, copy['drscHint.seaShort'])
-      : null,
     tab === 'persona'
       // 人设面占满主体区：它是个表单，不需要画布背板
       ? createElement('div', { style: { flex: '1 1 auto', overflowY: 'auto' } }, createElement(SeaPersona, { rpc, sessionId: seatSessionId }))

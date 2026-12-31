@@ -83,7 +83,7 @@ describe('task_7.6 compat 预检', () => {
   };
   const manifest = JSON.parse(readFileSync(fileURLToPath(new URL('../dsh.plugin.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
 
-  it('当前声明全绿（11 条宿主线：0.2 七条 + 0.3 两条 + 0.4 四条 × engines + peers 双查）', () => {
+  it('当前声明全绿（0.4-only：0.4.0-rc.1 × engines + peers 双查）', () => {
     expect(checkCompat(pkg, manifest)).toEqual([]);
   });
 
@@ -218,29 +218,11 @@ describe('task_7.3 / 7.3b 解耦与不越界', () => {
     expect(l1Source?.code).toContain('l1_records');
   });
 
-  it('不直读 DRSC 的库文件（只走它的 op 面）', () => {
+  it('0.4 线不再依赖 DRSC：源码/客户端不引用 collector、不直读其库', () => {
     const offenders = readSources()
-      .filter(({ code }) => /projection\.db|dsh-reference-session-collector[^']*(db|sqlite)/u.test(code))
+      .filter(({ body }) => /dsh-reference-session-collector|projection\.db|drsReadFacade/u.test(body))
       .map(({ file }) => file);
     expect(offenders).toEqual([]);
-    // 唯一的 collector 字面量只能是 API 路径——但 v0.3.3 起有一个合法例外：
-    // copy.ts 的缺席指引文案（drscHint.guide）必须报出包名才能让用户复制命令；
-    // 它是纯文案面不是读路径，读代码面的纪律不变。
-    const apiOnly = readSources().filter(({ body }) => body.includes('dsh-reference-session-collector'));
-    for (const { file, body } of apiOnly) {
-      if (file === '../client/src/copy.ts') {
-        expect(body).toContain('dsh plugin add dsh-reference-session-collector');
-        continue;
-      }
-      // v0.13.136：进程内只读门面的唯一合法 import 面（collector 0.2.5+ 的 drsReadFacade）。
-      // 它仍是公开读面（同 HTTP 字段），不许出现子路径/内部模块或库文件名。
-      if (file === '../src/drsc/facade.ts') {
-        expect(body).toContain('drsReadFacade');
-        expect(body).not.toMatch(/dsh-reference-session-collector\/(?:lib|src|dist)|projection\.db|sqlite/u);
-        continue;
-      }
-      expect(body, file).toContain('/api/dsh-reference-session-collector');
-    }
   });
 
   it('spirit 自己不维护会话索引（会话列表是 DRSC 的地盘）', () => {
@@ -705,7 +687,7 @@ describe('spirit-memory-ladder：长觉阶梯实闸（G11/G13/G15/G20/G24）', (
    * 非 loopback 目标的 fetch 只能出现在点名文件里（embed/remote.ts 是预留位，长觉阶梯启用前不该有第四处）。
    */
   it('G11 fetch 调用点白名单收口', () => {
-    const allowed = ['../src/drsc/client.ts', '../src/prime/client.ts', '../src/embed/remote.ts'];
+    const allowed = ['../src/prime/client.ts', '../src/embed/remote.ts'];
     const offenders = readSources()
       .filter(({ file, code }) => file.startsWith('../src/') && !allowed.includes(file) && /\bfetch\s*\(/u.test(code))
       .map(({ file }) => file);

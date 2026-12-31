@@ -5,7 +5,7 @@
 # @bdd-anchor: SPIRIT_SOURCE_KIND
 # @bdd-anchor: SPIRIT_SECTION_NAME
 # @bdd-anchor: SPIRIT_SLOT_SECTION_NAME
-# @bdd-hash: 1df9c9295b07
+# @bdd-hash: 7dacfe42f362
 
 Feature: contract
   作为本仓维护者
