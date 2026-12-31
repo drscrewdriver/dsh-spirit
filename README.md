@@ -98,6 +98,7 @@ spirit 只持有"我什么时候知道这件事、它在我这儿多暖"。
 ## 安装
 
 需要 Node ≥ 22.16（`node:sqlite` 内置），DSH 0.4.0-rc.1～0.4.x（`>=0.4.0-rc.1 <0.5.0-0`）。
+本分支为 0.4-only：不再依赖 DRSC；DSH 0.3 及以下继续使用 `main` 的 0.13.x 与 DRSC 0.2 线。
 
 ```bash
 dsh plugin --profile web add dsh-spirit

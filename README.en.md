@@ -49,6 +49,7 @@ recalled: let's park the submission thing for now
 ## Install
 
 Requires Node ≥ 22.16 (`node:sqlite` builtin) and DSH 0.4.0-rc.1–0.4.x (`>=0.4.0-rc.1 <0.5.0-0`).
+This is the 0.4-only branch and no longer depends on DRSC; DSH 0.3 and below stay on `main` 0.13.x with DRSC 0.2.
 
 ```bash
 dsh plugin --profile web add dsh-spirit
