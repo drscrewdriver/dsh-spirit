@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
-## 0.14.0 (2027-01-02)
+## 0.13.141 (2027-01-02)
+
+> Version note: `0.14.0` is taken by the separate `dsh-0.4` line, so this line advances to `0.13.141`; it contains no changes from the `dsh-0.4` line.
 
 **New `dsh.dataDirs` protocol v3 declaration**: the `dsh` object in `package.json` now carries machine-readable data-directory metadata so backup/migration/sync tools can discover Spirit data automatically.
 
