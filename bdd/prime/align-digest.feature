@@ -4,7 +4,7 @@
 # @bdd-anchor: AlignDigestRunnerDeps
 # @bdd-anchor: AlignDigestRunner
 # @bdd-anchor: createAlignDigestRunner
-# @bdd-hash: 05eeaad7be76
+# @bdd-hash: eb8159fab13e
 
 Feature: prime/align-digest
   作为本仓维护者

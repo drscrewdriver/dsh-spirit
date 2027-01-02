@@ -2,6 +2,17 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.13.140 — 2027-01-02
+
+### 修正
+
+- **spirit #4（续）：0.13.137 只分片了摘要计算段，读路径与规划段仍整块同步。** 报告人 0.13.138 复验：readL1 144.4ms、loadL1Entities 65.2ms、knowledgeRead 46.7ms、distillPlan 43.9ms、knowledgeLinks 27.9ms、entityLinks 21.5ms 单段超 12ms 预算；这版把这些阶段也接入分片 runner（写事务保持一次性同步）。
+  - **读路径分页**：`src/prime/l1-source.ts` 新增 `iterSearchL1RecordsPages`（`StatementSync.iterate()` 同一 SQL / ORDER BY，每 pageSize 行 yield 一页）与 `iterL1EntitiesPages`（`l1EntityPages` 同步生成器核心，`loadL1Entities` 改为整批 drain 它）；`src/prime/session-digest.ts` 新增 `iterSessionDigestRowsPages`（同 `loadSessionDigestRows` 口径）。`src/prime/align-digest.ts` 的 runOnce 改消费分页迭代器，页间 `slicer.checkpoint()`。
+  - **规划/链接分片**：`src/prime/entity-align.ts` 的 `buildEntityLinks` / `linkKnowledgeRecords` 拆出生成器核心并新增 `buildEntityLinksSliced` / `linkKnowledgeRecordsSliced`（每上游实体 / 每行 checkpoint）；`buildEntityLinks` 一次读别名索引（不再逐别名 prepare），`linkKnowledgeRecords` 别名索引整批读一次（旧实现每行重读整表）。`src/prime/distill-digest.ts` 拆 `planDigestSteps` 并新增 `planDigestsFromSummariesSliced`（里程碑 L1 行走分页读）。同步函数保持原签名，`l1-ingest` 等调用方不变。
+  - **timings 口径**：`record()` 量「一段同步工作」的墙钟（每次 record 关闭当前段，await 返回后重开段起点，取最大）；测试阈值改为负载感知——运行前先量 250ms 空闲心跳基线，stage 阈值 `max(50, idleMaxGap*2+20)`、心跳阈值 `max(100, idleMaxGap*2+20)`。
+  - **测试**：`tests/align-digest-async.test.ts` 增三例——分页读 vs 整批读同序同集（会话档行 / L1 记录 / 实体线索）、分片版实体链接/知识引用与同步版逐项相等；400 行语料极小预算下让出次数 > 行数；知识性语料（全部被会话档过滤）下 readL1 分页与知识链接分片仍让出（>100 次，旧实现只有 ~12 次阶段边界）。2000 条隔离基准：yields=63、elapsed≈712ms、maxHeartbeatGap 14.0ms、各 stage ≤4.3ms（旧基线：yields=303、elapsed≈4357ms、maxHeartbeatGap 50.8ms、readL1 31.8ms / sessionWrite 41.1ms）。全量 `vitest run` 1134/1134 通过（并行负载下 bench 34.4ms/19.3ms）；`bdd:gen` 重生成 6 个镜像，`check-bdd-anchors` 通过。
+  - **边界**：SQLite 写入仍一次性同步事务（`sessionWrite` / `distillApply` 不再分片）。
+
 ## 0.13.139 — 2026-12-27
 
 **正式版**：与 `0.13.139-rc.2` 同构建转正（代码一致，经 rc 通道验证）。

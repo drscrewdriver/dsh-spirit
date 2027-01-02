@@ -5,7 +5,7 @@
 # @bdd-anchor: buildEntityAliases
 # @bdd-anchor: AlignResult
 # @bdd-anchor: buildEntityLinks
-# @bdd-hash: 907904161d7c
+# @bdd-hash: 1c28fbe80ac9
 
 Feature: prime/entity-align
   作为本仓维护者

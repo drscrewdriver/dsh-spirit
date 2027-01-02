@@ -5,7 +5,7 @@
 # @bdd-anchor: TRIGGER_TASK_CLOSE
 # @bdd-anchor: TRIGGER_LONG_GAP
 # @bdd-anchor: TRIGGER_NEUTRAL
-# @bdd-hash: 2c4d26fe8b5e
+# @bdd-hash: 3158f2733b70
 
 Feature: types
   作为本仓维护者

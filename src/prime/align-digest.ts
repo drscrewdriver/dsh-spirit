@@ -10,18 +10,21 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { SpiritDistillRunResult } from '../contract.js';
-import { buildEntityAliases, buildEntityLinks, linkKnowledgeRecords, loadAliasIndex } from './entity-align.js';
-import { applyDigestPlan, planDigestsFromSummaries } from './distill-digest.js';
+import { buildEntityAliases, buildEntityLinksSliced, linkKnowledgeRecordsSliced, loadAliasIndex } from './entity-align.js';
+import { applyDigestPlan, planDigestsFromSummariesSliced } from './distill-digest.js';
 import type { ProceduralSummary } from './distill-summary.js';
-import { loadL1Entities, searchL1Records } from './l1-source.js';
+import { iterL1EntitiesPages, iterSearchL1RecordsPages, type L1EntityRow, type L1RecordRow } from './l1-source.js';
 import {
   groupSessionDigestRows,
-  loadSessionDigestRows,
+  iterSessionDigestRowsPages,
   loadSessionSummaryRows,
   SessionDigestPlanner,
   SessionSummaryPlanner,
   writeSessionDigestPlan,
 } from './session-digest.js';
+
+/** #4 分片二期：读路径每页行数（页间让出；太小则多一次 iterate 往返，太大则单页超预算）。 */
+const PAGE_SIZE = 100;
 
 export type AlignDigestRunReason = 'startup' | 'daily' | 'post-ruminate' | 'backfill' | 'manual';
 
@@ -108,115 +111,150 @@ export function createAlignDigestRunner(deps: AlignDigestRunnerDeps): AlignDiges
     const slicer = createSlicer(budgetMs, yieldNow);
     const lp = dbPath === undefined ? {} : { dbPath };
     const timings: Record<string, number> = {};
-    const record = (name: string, startedAt: number): void => {
-      const elapsed = performance.now() - startedAt;
-      timings[name] = Math.max(timings[name] ?? 0, elapsed);
+    // #4 分片二期：timings 记录「一段同步工作」的墙钟时长（段起点 = 上次 record 之后或上次 await 返回之后），
+    // 每次 record 关闭当前段并取最大值；等待事件循环的时间不计入（否则并行测试负载下会虚高）。
+    let sliceAt = performance.now();
+    const record = (name: string): void => {
+      const now = performance.now();
+      timings[name] = Math.max(timings[name] ?? 0, now - sliceAt);
+      sliceAt = now;
+    };
+    /** 传给分片函数的 checkpoint：先记下刚结束的一段工作，再让出；等待不计入下一段。 */
+    const sliceCheckpoint = (name: string): (() => Promise<void>) => async (): Promise<void> => {
+      record(name);
+      await slicer.checkpoint();
+      sliceAt = performance.now();
+      sliceAt = performance.now();
     };
 
-    // 1) 会话档：读行 → 分桶逐行 planner（行间按预算让出）→ 实体匹配 plan → 同步写事务
-    let stageAt = performance.now();
-    const rows = loadSessionDigestRows({ days: 0, limit: 2000, ...lp });
-    record('readL1', stageAt);
+    // 1) 会话档：分页读行（页间让出）→ 分桶逐行 planner（行间按预算让出）→ 实体匹配 plan → 同步写事务
+    const rows: L1RecordRow[] = [];
+    for await (const page of iterSessionDigestRowsPages({ days: 0, limit: 2000, ...lp }, PAGE_SIZE)) {
+      rows.push(...page);
+      record('readL1');
+      if (disposed) return undefined;
+      await slicer.checkpoint();
+      sliceAt = performance.now();
+    }
+    record('readL1');
     if (disposed) return undefined;
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
     // 空语料也必须执行一次写入计划（清空旧会话档），与旧实现同口径。
     const planner = new SessionDigestPlanner();
     for (const bucket of groupSessionDigestRows(rows).values()) {
       for (const row of bucket) {
         if (disposed) return undefined;
-        stageAt = performance.now();
         planner.add(row);
-        record('planRow', stageAt);
+        record('planRow');
         await slicer.checkpoint();
+        sliceAt = performance.now();
         if (disposed) return undefined;
       }
     }
-    stageAt = performance.now();
     const aliasIndex = loadAliasIndex(db);
-    record('aliasIndex', stageAt);
+    record('aliasIndex');
     if (disposed) return undefined;
-    stageAt = performance.now();
     const sessionPlan = planner.plan(aliasIndex, now);
-    record('sessionPlan', stageAt);
+    record('sessionPlan');
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
     const session = rows.length === 0
       ? { sessions: 0, records: 0, unique: 0, merged: 0, available: false }
       : writeSessionDigestPlan(db, sessionPlan, now);
     if (rows.length === 0) {
       writeSessionDigestPlan(db, sessionPlan, now);
     }
-    record('sessionWrite', stageAt);
+    record('sessionWrite');
+    await slicer.checkpoint();
+    sliceAt = performance.now();
+    if (disposed) return undefined;
 
     // 2) week / month：逐行喂入分片汇总器（去重判定按行同步、行间按预算让出），再做里程碑纯计划
     const summarizeSliced = async (days: number, perBucket: number): Promise<ProceduralSummary | undefined> => {
-      stageAt = performance.now();
       const source = loadSessionSummaryRows(db, { days, now });
-      record('summaryRead', stageAt);
+      record('summaryRead');
       const summaryPlanner = new SessionSummaryPlanner({ days, perBucket });
       for (const row of source.rows) {
         for (const raw of row.summary.split('\n')) {
           if (disposed) return undefined;
-          stageAt = performance.now();
           summaryPlanner.addRawLine(row.session, raw);
-          record('summaryLine', stageAt);
+          record('summaryLine');
           await slicer.checkpoint();
+          sliceAt = performance.now();
         }
       }
       if (disposed) return undefined;
-      stageAt = performance.now();
       const summary = summaryPlanner.finish(source.rows.length);
-      record('summaryFinish', stageAt);
+      record('summaryFinish');
       return summary;
     };
     const weekSummary = await summarizeSliced(7, 8);
     if (weekSummary === undefined) return undefined;
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
     const monthSummary = await summarizeSliced(30, 12);
     if (monthSummary === undefined) return undefined;
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
-    const distillPlan = planDigestsFromSummaries(db, weekSummary, monthSummary, { now, ...lp });
-    record('distillPlan', stageAt);
+    const distillPlan = await planDigestsFromSummariesSliced(db, weekSummary, monthSummary, { now, ...lp }, sliceCheckpoint('distillPlan'), PAGE_SIZE);
+    record('distillPlan');
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
     const build = applyDigestPlan(db, distillPlan);
-    record('distillApply', stageAt);
+    record('distillApply');
+    await slicer.checkpoint();
+    sliceAt = performance.now();
+    if (disposed) return undefined;
 
     // 3) 实体别名
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
     const aliases = buildEntityAliases(db);
-    record('aliases', stageAt);
+    record('aliases');
+    await slicer.checkpoint();
+    sliceAt = performance.now();
+    if (disposed) return undefined;
 
     // 4) 实体链接与知识引用
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
-    const upstreamEntities = dbPath === undefined ? loadL1Entities() : loadL1Entities(dbPath);
-    record('loadL1Entities', stageAt);
-    await slicer.checkpoint();
+    const upstreamEntities: L1EntityRow[] = [];
+    for await (const page of iterL1EntitiesPages(dbPath, PAGE_SIZE)) {
+      upstreamEntities.push(...page);
+      record('loadL1Entities');
+      if (disposed) return undefined;
+      await slicer.checkpoint();
+      sliceAt = performance.now();
+    }
+    record('loadL1Entities');
     if (disposed) return undefined;
-    stageAt = performance.now();
-    const align = buildEntityLinks(db, upstreamEntities, now);
-    record('entityLinks', stageAt);
+    const align = await buildEntityLinksSliced(db, upstreamEntities, now, sliceCheckpoint('entityLinks'));
+    record('entityLinks');
     await slicer.boundary();
+    sliceAt = performance.now();
     if (disposed) return undefined;
-    stageAt = performance.now();
-    const knowledgeRows = searchL1Records({ days: 30, limit: 200, ...lp });
-    record('knowledgeRead', stageAt);
-    await slicer.checkpoint();
+    const knowledgeRows: L1RecordRow[] = [];
+    for await (const page of iterSearchL1RecordsPages({ days: 30, limit: 200, ...lp }, PAGE_SIZE)) {
+      knowledgeRows.push(...page);
+      record('knowledgeRead');
+      if (disposed) return undefined;
+      await slicer.checkpoint();
+      sliceAt = performance.now();
+    }
+    record('knowledgeRead');
     if (disposed) return undefined;
-    stageAt = performance.now();
-    const refs = linkKnowledgeRecords(db, knowledgeRows);
-    record('knowledgeLinks', stageAt);
+    const refs = await linkKnowledgeRecordsSliced(db, knowledgeRows, sliceCheckpoint('knowledgeLinks'));
+    record('knowledgeLinks');
     await slicer.checkpoint();
+    sliceAt = performance.now();
     if (disposed) return undefined;
 
     const result: SpiritDistillRunResult = {

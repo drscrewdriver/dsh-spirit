@@ -5,7 +5,7 @@
 # @bdd-anchor: primeMemoryDbPath
 # @bdd-anchor: L1EntityRow
 # @bdd-anchor: loadL1Entities
-# @bdd-hash: d6aa504d9d49
+# @bdd-hash: 125ad99e4541
 
 Feature: prime/l1-source
   作为本仓维护者

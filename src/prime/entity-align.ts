@@ -77,17 +77,25 @@ export interface AlignResult {
 }
 
 /**
- * 上游实体 → spirit entity 链接（精确归一化匹配；repo/workspace 用末段匹配）。
+ * 上游实体 → spirit entity 链接的同步分片核心（#4）：每处理完一个上游实体 `yield` 一次。
+ * 与旧实现同序同集：别名索引一次读出（不逐条 prepare），候选集合 `Set` 保持首次命中顺序。
  */
-export function buildEntityLinks(db: DatabaseSync | null | undefined, upstream: readonly L1EntityRow[], now = Date.now()): AlignResult {
-  if (db === null || db === undefined || upstream.length === 0) return { links: 0, unmatched: 0 };
+function* entityLinkSteps(db: DatabaseSync, upstream: readonly L1EntityRow[], now: number): Generator<void, AlignResult, void> {
   let links = 0;
   let unmatched = 0;
   try {
-    const lookup = (norm: string): string[] => {
-      const rows = db.prepare(`SELECT entity_id FROM entity_alias WHERE alias_norm = ?`).all(norm) as Array<Record<string, unknown>>;
-      return rows.map((row) => String(row['entity_id'] ?? '')).filter((id) => id !== '');
-    };
+    // 一次读出别名索引（= 逐条 SELECT entity_id FROM entity_alias WHERE alias_norm = ? 的并集，同表内顺序）
+    const byNorm = new Map<string, string[]>();
+    const aliasRows = db.prepare(`SELECT alias_norm, entity_id FROM entity_alias`).all() as Array<Record<string, unknown>>;
+    for (const row of aliasRows) {
+      const norm = String(row['alias_norm'] ?? '');
+      const id = String(row['entity_id'] ?? '');
+      if (id === '') continue;
+      const list = byNorm.get(norm);
+      if (list === undefined) byNorm.set(norm, [id]);
+      else list.push(id);
+    }
+    const lookup = (norm: string): string[] => byNorm.get(norm) ?? [];
     const insert = db.prepare(
       `INSERT OR IGNORE INTO entity_upstream_link (entity_id, upstream_kind, upstream_id, confidence, created_at)
        VALUES (?, ?, ?, 1, ?)`,
@@ -105,18 +113,47 @@ export function buildEntityLinks(db: DatabaseSync | null | undefined, upstream: 
       }
       if (candidates.size === 0) {
         unmatched += 1;
-        continue;
+      } else {
+        const kind = item.repoKey !== '' ? 'repo_key' : 'graph_node';
+        const upstreamId = item.repoKey !== '' ? item.repoKey : item.name;
+        for (const entityId of candidates) {
+          links += Number(insert.run(entityId, kind, upstreamId, now).changes ?? 0);
+        }
       }
-      const kind = item.repoKey !== '' ? 'repo_key' : 'graph_node';
-      const upstreamId = item.repoKey !== '' ? item.repoKey : item.name;
-      for (const entityId of candidates) {
-        links += Number(insert.run(entityId, kind, upstreamId, now).changes ?? 0);
-      }
+      yield;
     }
   } catch {
     return { links, unmatched };
   }
   return { links, unmatched };
+}
+
+/**
+ * 上游实体 → spirit entity 链接（精确归一化匹配；repo/workspace 用末段匹配）。
+ */
+export function buildEntityLinks(db: DatabaseSync | null | undefined, upstream: readonly L1EntityRow[], now = Date.now()): AlignResult {
+  if (db === null || db === undefined || upstream.length === 0) return { links: 0, unmatched: 0 };
+  const steps = entityLinkSteps(db, upstream, now);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** 异步分片版 buildEntityLinks（#4）：每个上游实体后调用一次 checkpoint（由调用方按预算让出）。 */
+export async function buildEntityLinksSliced(
+  db: DatabaseSync | null | undefined,
+  upstream: readonly L1EntityRow[],
+  now: number,
+  checkpoint: () => Promise<void>,
+): Promise<AlignResult> {
+  if (db === null || db === undefined || upstream.length === 0) return { links: 0, unmatched: 0 };
+  const steps = entityLinkSteps(db, upstream, now);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await checkpoint();
+  }
 }
 
 /** 别名索引一条：归一化名 → entity id。 */
@@ -164,28 +201,59 @@ export function matchEntitiesInText(db: DatabaseSync | null | undefined, text: s
  * 知识性记录 → entity_record_ref（只存 id/type/ts，**不存正文**）。
  * 流程性记录不写 ref（由调用方收集 entities_json）。
  */
-export function linkKnowledgeRecords(db: DatabaseSync | null | undefined, rows: readonly L1RecordRow[]): number {
-  if (db === null || db === undefined || rows.length === 0) return 0;
+const KNOWLEDGE_TYPES = new Set([
+  'work_fact', 'work_method', 'tool_experience', 'common_pitfalls_experience', 'important_decision_experience',
+  'development_practice_specification', 'development_code_specification', 'development_test_specification',
+  'project_architecture', 'project_tech_stack', 'user_communication', 'instruction', 'work_artifact',
+]);
+
+/**
+ * 知识性记录 → entity_record_ref 的同步分片核心（#4）：每行 `yield` 一次。
+ * 别名索引整批读一次（旧实现每行 matchEntitiesInText 都重读整表，27.9ms 的大头）。
+ */
+function* knowledgeLinkSteps(db: DatabaseSync, rows: readonly L1RecordRow[]): Generator<void, number, void> {
   let inserted = 0;
   try {
     const insert = db.prepare(
       `INSERT OR IGNORE INTO entity_record_ref (entity_id, upstream_record_id, l1_type, ts_ms) VALUES (?, ?, ?, ?)`,
     );
-    const knowledge = new Set([
-      'work_fact', 'work_method', 'tool_experience', 'common_pitfalls_experience', 'important_decision_experience',
-      'development_practice_specification', 'development_code_specification', 'development_test_specification',
-      'project_architecture', 'project_tech_stack', 'user_communication', 'instruction', 'work_artifact',
-    ]);
+    const aliasIndex = loadAliasIndex(db);
     for (const row of rows) {
-      if (!knowledge.has(row.type)) continue;
-      for (const entityId of matchEntitiesInText(db, row.content, 4)) {
-        inserted += Number(insert.run(entityId, row.id, row.type, row.tsMs).changes ?? 0);
+      if (KNOWLEDGE_TYPES.has(row.type)) {
+        for (const entityId of matchEntitiesWithIndex(aliasIndex, row.content, 4)) {
+          inserted += Number(insert.run(entityId, row.id, row.type, row.tsMs).changes ?? 0);
+        }
       }
+      yield;
     }
   } catch {
     return inserted;
   }
   return inserted;
+}
+
+export function linkKnowledgeRecords(db: DatabaseSync | null | undefined, rows: readonly L1RecordRow[]): number {
+  if (db === null || db === undefined || rows.length === 0) return 0;
+  const steps = knowledgeLinkSteps(db, rows);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** 异步分片版 linkKnowledgeRecords（#4）：每行后调用一次 checkpoint（由调用方按预算让出）。 */
+export async function linkKnowledgeRecordsSliced(
+  db: DatabaseSync | null | undefined,
+  rows: readonly L1RecordRow[],
+  checkpoint: () => Promise<void>,
+): Promise<number> {
+  if (db === null || db === undefined || rows.length === 0) return 0;
+  const steps = knowledgeLinkSteps(db, rows);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await checkpoint();
+  }
 }
 
 /**

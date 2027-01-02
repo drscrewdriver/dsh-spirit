@@ -14,7 +14,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DistillDigestRow } from '../contract.js';
 import type { ProceduralSummary } from './distill-summary.js';
 import { readSessionDigests } from './session-digest.js';
-import { searchL1Records } from './l1-source.js';
+import { iterSearchL1RecordsPages, searchL1Records, type L1RecordRow } from './l1-source.js';
 import { loadAliasIndex, matchEntitiesWithIndex } from './entity-align.js';
 
 export type DigestTier = 'session' | 'week' | 'month' | 'milestone';
@@ -159,6 +159,47 @@ export interface DistillDigestPlan {
   knowledgeCount: number;
 }
 
+/**
+ * 三档计划的同步分片核心（#4）：里程碑行由调用方读好传入（同步整批 / 异步分页两种读法），
+ * 每完成一段 `yield` 一次（别名索引、week/month 实体匹配、每条里程碑）。
+ */
+function* planDigestSteps(
+  db: DatabaseSync,
+  weekSummary: ProceduralSummary,
+  monthSummary: ProceduralSummary,
+  opts: { now: number; milestoneLimit?: number },
+  milestoneRows: readonly L1RecordRow[],
+): Generator<void, DistillDigestPlan, void> {
+  const now = opts.now;
+  const base = { available: false, now, milestones: [], weekCount: 0, knowledgeCount: 0 } satisfies DistillDigestPlan;
+  if (!weekSummary.available && !monthSummary.available) return base;
+  const aliasIndex = loadAliasIndex(db);
+  yield;
+  const entitiesOf = (summary: ProceduralSummary): string[] => matchEntitiesWithIndex(aliasIndex, summary.lines.map((line) => `${line.type} ${line.text}`).join('\n'), 12);
+  const weekEntities = entitiesOf(weekSummary);
+  yield;
+  const monthEntities = entitiesOf(monthSummary);
+  yield;
+  const plan: DistillDigestPlan = {
+    available: true,
+    now,
+    week: { tier: 'week', periodKey: weekKeyOf(now), windowDays: 7, summary: weekSummary, entities: weekEntities },
+    month: { tier: 'month', periodKey: monthKeyOf(now), windowDays: 30, summary: monthSummary, entities: monthEntities },
+    milestones: [],
+    weekCount: weekSummary.count,
+    knowledgeCount: weekSummary.knowledgeCount,
+  };
+
+  const milestoneLimit = Math.max(1, Math.min(30, Math.floor(opts.milestoneLimit ?? 30)));
+  const rows = milestoneRows.filter((row) => row.type === 'work_task' && MILESTONE_PATTERN.test(row.content));
+  for (const row of rows.slice(0, milestoneLimit)) {
+    const text = `${new Date(row.tsMs).toISOString().slice(0, 10)} · ${row.type} · ${row.content.replace(/\s+/gu, ' ').slice(0, 120)}`;
+    plan.milestones.push({ recordId: row.id, text, count: 1, entities: matchEntitiesWithIndex(aliasIndex, row.content, 8) });
+    yield;
+  }
+  return plan;
+}
+
 /** 用已算好的 week/month 摘要收口三档计划（里程碑/实体匹配在此完成，纯只读）。 */
 export function planDigestsFromSummaries(
   db: DatabaseSync | null | undefined,
@@ -170,26 +211,44 @@ export function planDigestsFromSummaries(
   const base = { available: false, now, milestones: [], weekCount: 0, knowledgeCount: 0 } satisfies DistillDigestPlan;
   if (db === null || db === undefined) return base;
   if (!weekSummary.available && !monthSummary.available) return base;
-  const aliasIndex = loadAliasIndex(db);
-  const entitiesOf = (summary: ProceduralSummary): string[] => matchEntitiesWithIndex(aliasIndex, summary.lines.map((line) => `${line.type} ${line.text}`).join('\n'), 12);
-  const plan: DistillDigestPlan = {
-    available: true,
-    now,
-    week: { tier: 'week', periodKey: weekKeyOf(now), windowDays: 7, summary: weekSummary, entities: entitiesOf(weekSummary) },
-    month: { tier: 'month', periodKey: monthKeyOf(now), windowDays: 30, summary: monthSummary, entities: entitiesOf(monthSummary) },
-    milestones: [],
-    weekCount: weekSummary.count,
-    knowledgeCount: weekSummary.knowledgeCount,
-  };
-
-  const milestoneLimit = Math.max(1, Math.min(30, Math.floor(opts.milestoneLimit ?? 30)));
-  const rows = searchL1Records({ days: 90, limit: 200, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) })
-    .filter((row) => row.type === 'work_task' && MILESTONE_PATTERN.test(row.content));
-  for (const row of rows.slice(0, milestoneLimit)) {
-    const text = `${new Date(row.tsMs).toISOString().slice(0, 10)} · ${row.type} · ${row.content.replace(/\s+/gu, ' ').slice(0, 120)}`;
-    plan.milestones.push({ recordId: row.id, text, count: 1, entities: matchEntitiesWithIndex(aliasIndex, row.content, 8) });
+  const rows = searchL1Records({ days: 90, limit: 200, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) });
+  const steps = planDigestSteps(db, weekSummary, monthSummary, { now, milestoneLimit: opts.milestoneLimit }, rows);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
   }
-  return plan;
+}
+
+/**
+ * 异步分片版 planDigestsFromSummaries（#4）：里程碑 L1 行改走分页读、核心各段之间按调用方
+ * checkpoint 让出；输出与同步版逐字段相同。
+ */
+export async function planDigestsFromSummariesSliced(
+  db: DatabaseSync | null | undefined,
+  weekSummary: ProceduralSummary,
+  monthSummary: ProceduralSummary,
+  opts: { now?: number; milestoneLimit?: number; dbPath?: string },
+  checkpoint: () => Promise<void>,
+  pageSize = 100,
+): Promise<DistillDigestPlan> {
+  const now = opts.now ?? Date.now();
+  const base = { available: false, now, milestones: [], weekCount: 0, knowledgeCount: 0 } satisfies DistillDigestPlan;
+  if (db === null || db === undefined) return base;
+  if (!weekSummary.available && !monthSummary.available) return base;
+  const rows: L1RecordRow[] = [];
+  for await (const page of iterSearchL1RecordsPages(
+    { days: 90, limit: 200, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) },
+    pageSize,
+  )) {
+    rows.push(...page);
+    await checkpoint();
+  }
+  const steps = planDigestSteps(db, weekSummary, monthSummary, { now, milestoneLimit: opts.milestoneLimit }, rows);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await checkpoint();
+  }
 }
 
 /** 生成三档计划（只读上游/本库，不做任何写入）。 */

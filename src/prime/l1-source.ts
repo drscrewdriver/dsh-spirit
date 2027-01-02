@@ -146,14 +146,14 @@ export interface L1EntityRow {
 }
 
 /**
- * 读上游实体线索（只读、缺表缺列 ⇒ []）。
- * graph_nodes 结构不稳定，按行防御式取 name/aliases；另扫记录里的 repo/workspace 键。
+ * 上游实体线索的同步分页核心（#4 分片）：`yield` 每满 pageSize 条一次。
+ * 与旧 `loadL1Entities` 同序同集：graph_nodes 先、repo/workspace 键后，按 (name, repoKey, workspaceId) 去重。
  */
-export function loadL1Entities(dbPath?: string): L1EntityRow[] {
-  const path = dbPath ?? primeMemoryDbPath();
-  const db = openReadOnly(path);
-  if (db === undefined) return [];
-  const out: L1EntityRow[] = [];
+function* l1EntityPages(dbPath: string, pageSize: number): Generator<L1EntityRow[], void, void> {
+  const db = openReadOnly(dbPath);
+  if (db === undefined) return;
+  const size = Math.max(1, Math.floor(pageSize));
+  let page: L1EntityRow[] = [];
   const seen = new Set<string>();
   const push = (name: string, aliases: string[], repoKey: string, workspaceId: string): void => {
     const trimmed = name.trim();
@@ -161,47 +161,67 @@ export function loadL1Entities(dbPath?: string): L1EntityRow[] {
     const key = `${trimmed}\u0000${repoKey}\u0000${workspaceId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ name: trimmed, aliases: aliases.filter((item) => item.trim() !== ''), repoKey, workspaceId });
+    page.push({ name: trimmed, aliases: aliases.filter((item) => item.trim() !== ''), repoKey, workspaceId });
   };
   try {
-    const nodes = db.prepare(`SELECT * FROM graph_nodes LIMIT 500`).all() as Array<Record<string, unknown>>;
-    for (const node of nodes) {
-      const name = String(node['name'] ?? node['label'] ?? '');
-      let aliases: string[] = [];
-      for (const column of ['aliases_json', 'aliases']) {
-        const raw = node[column];
-        if (typeof raw === 'string' && raw.trim() !== '') {
-          try {
-            const parsed: unknown = JSON.parse(raw);
-            if (Array.isArray(parsed)) aliases = parsed.map((item) => String(item));
-          } catch {
-            aliases = raw.split(/[,，;；]/u).map((item) => item.trim()).filter((item) => item !== '');
+    try {
+      const nodes = db.prepare(`SELECT * FROM graph_nodes LIMIT 500`).iterate() as Iterable<Record<string, unknown>>;
+      for (const node of nodes) {
+        const name = String(node['name'] ?? node['label'] ?? '');
+        let aliases: string[] = [];
+        for (const column of ['aliases_json', 'aliases']) {
+          const raw = node[column];
+          if (typeof raw === 'string' && raw.trim() !== '') {
+            try {
+              const parsed: unknown = JSON.parse(raw);
+              if (Array.isArray(parsed)) aliases = parsed.map((item) => String(item));
+            } catch {
+              aliases = raw.split(/[,，;；]/u).map((item) => item.trim()).filter((item) => item !== '');
+            }
+            break;
           }
-          break;
+          if (Array.isArray(raw)) { aliases = raw.map((item) => String(item)); break; }
         }
-        if (Array.isArray(raw)) { aliases = raw.map((item) => String(item)); break; }
+        push(name, aliases, '', '');
+        if (page.length >= size) { yield page; page = []; }
       }
-      push(name, aliases, '', '');
+    } catch {
+      /* graph_nodes 不存在/结构不同：跳过 */
     }
-  } catch {
-    /* graph_nodes 不存在/结构不同：跳过 */
-  }
-  try {
-    const rows = db.prepare(
-      `SELECT DISTINCT repo_key_name, repo_key_owner, workspace_id FROM l1_records
-       WHERE repo_key_name <> '' OR workspace_id <> '' LIMIT 500`,
-    ).all() as Array<Record<string, unknown>>;
-    for (const row of rows) {
-      const owner = String(row['repo_key_owner'] ?? '');
-      const repo = String(row['repo_key_name'] ?? '');
-      push(repo !== '' ? repo : owner, owner !== '' && owner !== repo ? [owner] : [], repo, String(row['workspace_id'] ?? ''));
+    try {
+      const rows = db.prepare(
+        `SELECT DISTINCT repo_key_name, repo_key_owner, workspace_id FROM l1_records
+         WHERE repo_key_name <> '' OR workspace_id <> '' LIMIT 500`,
+      ).iterate() as Iterable<Record<string, unknown>>;
+      for (const row of rows) {
+        const owner = String(row['repo_key_owner'] ?? '');
+        const repo = String(row['repo_key_name'] ?? '');
+        push(repo !== '' ? repo : owner, owner !== '' && owner !== repo ? [owner] : [], repo, String(row['workspace_id'] ?? ''));
+        if (page.length >= size) { yield page; page = []; }
+      }
+    } catch {
+      /* l1_records 结构不同：跳过 */
     }
-  } catch {
-    /* l1_records 结构不同：跳过 */
   } finally {
     try { db.close(); } catch { /* 已关 */ }
   }
+  if (page.length > 0) yield page;
+}
+
+/**
+ * 读上游实体线索（只读、缺表缺列 ⇒ []）。
+ * graph_nodes 结构不稳定，按行防御式取 name/aliases；另扫记录里的 repo/workspace 键。
+ */
+export function loadL1Entities(dbPath?: string): L1EntityRow[] {
+  const path = dbPath ?? primeMemoryDbPath();
+  const out: L1EntityRow[] = [];
+  for (const page of l1EntityPages(path, 500)) out.push(...page);
   return out;
+}
+
+/** 异步分片读上游实体线索：每页 ~pageSize 条；消费方在页间让出事件循环（#4）。 */
+export async function* iterL1EntitiesPages(dbPath?: string, pageSize = 100): AsyncGenerator<L1EntityRow[], void, void> {
+  for (const page of l1EntityPages(dbPath ?? primeMemoryDbPath(), pageSize)) yield page;
 }
 
 /**
@@ -314,16 +334,31 @@ export function loadL1TypeCounts(dbPath?: string): Array<{ type: string; count: 
  * @param opts.sessionId - 只取某会话（v0.8.25：会话级组织）
  * @param opts.dbPath - 覆盖库路径（测试用）
  */
-export function searchL1Records(opts: {
+interface L1SearchQuery {
+  db: DatabaseSync;
+  stmt: ReturnType<DatabaseSync['prepare']>;
+  params: never[];
+  accept: (row: L1RecordRow) => boolean;
+}
+
+/**
+ * 准备一次 L1 检索（#4 分片：同步整批读与分页迭代共用同一 SQL/过滤口径，防漂移）。
+ * 返回 undefined = 库不可用/缺表（与旧实现「如实空」一致）。
+ */
+function prepareL1Search(opts: {
   q?: string;
   days?: number;
   limit?: number;
   sessionId?: string;
   dbPath?: string;
-} = {}): L1RecordRow[] {
+}): L1SearchQuery | undefined {
   const dbPath = opts.dbPath ?? primeMemoryDbPath();
   const db = openReadOnly(dbPath);
-  if (db === undefined) return [];
+  if (db === undefined) return undefined;
+  const closeQuiet = (): undefined => {
+    try { db.close(); } catch { /* 已关 */ }
+    return undefined;
+  };
   const keyword = (opts.q ?? '').trim();
   const days = Number.isFinite(opts.days) ? Math.floor(opts.days as number) : 7;
   const cap = Math.max(1, Math.min(2000, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : 20)));
@@ -338,10 +373,7 @@ export function searchL1Records(opts: {
   const hasMeta = hasColumn(db, 'l1_records', 'metadata_json');
   if (sessionId !== '') {
     // 列值不可作会话真相（恒为 default）；带 sessionId 过滤时按元数据锚点兜底。
-    if (!hasSession && !hasMeta) {
-      try { db.close(); } catch { /* 已关 */ }
-      return [];
-    }
+    if (!hasSession && !hasMeta) return closeQuiet();
   }
   if (days > 0) {
     // ISO 字符串可直接字典序比较（上游存的就是 ISO）
@@ -350,27 +382,86 @@ export function searchL1Records(opts: {
   }
   const where = conds.length > 0 ? ` WHERE ${conds.join(' AND ')}` : '';
   try {
-    const rows = db
-      .prepare(
-        `SELECT record_id, type, family, content, ${hasSession ? 'session_id' : `'' AS session_id`},
-                ${hasMeta ? 'metadata_json' : `'' AS metadata_json`},
-                workspace_id, repo_key_name,
-                COALESCE(NULLIF(timestamp_start, ''), created_time) AS stamp
-         FROM l1_records${where}
-         ORDER BY stamp DESC LIMIT ?`,
-      )
-      .all(...([...params, cap] as never[])) as Array<Record<string, unknown>>;
+    const stmt = db.prepare(
+      `SELECT record_id, type, family, content, ${hasSession ? 'session_id' : `'' AS session_id`},
+              ${hasMeta ? 'metadata_json' : `'' AS metadata_json`},
+              workspace_id, repo_key_name,
+              COALESCE(NULLIF(timestamp_start, ''), created_time) AS stamp
+       FROM l1_records${where}
+       ORDER BY stamp DESC LIMIT ?`,
+    );
+    return {
+      db,
+      stmt,
+      params: [...params, cap] as never[],
+      accept: (row) => row.id !== '' && row.content !== '' && (sessionId === '' || row.sessionId === sessionId),
+    };
+  } catch {
+    return closeQuiet();
+  }
+}
+
+export function searchL1Records(opts: {
+  q?: string;
+  days?: number;
+  limit?: number;
+  sessionId?: string;
+  dbPath?: string;
+} = {}): L1RecordRow[] {
+  const query = prepareL1Search(opts);
+  if (query === undefined) return [];
+  try {
+    const rows = query.stmt.all(...query.params) as Array<Record<string, unknown>>;
     return rows
       .map(toRow)
-      .filter((row) => row.id !== '' && row.content !== '' && (sessionId === '' || row.sessionId === sessionId));
+      .filter(query.accept);
   } catch {
     // 表不在/结构变了：如实空（不假装有数据）
     return [];
   } finally {
     try {
-      db.close();
+      query.db.close();
     } catch {
       /* 已关 */
     }
   }
+}
+
+/**
+ * 异步分片读 L1 记录（#4）：与 `searchL1Records` 同 SQL、同 ORDER BY、同过滤，只是用
+ * `iterate()` 逐行推进、每满 pageSize 行 yield 一页——消费方可在页间让出事件循环。
+ */
+export async function* iterSearchL1RecordsPages(
+  opts: {
+    q?: string;
+    days?: number;
+    limit?: number;
+    sessionId?: string;
+    dbPath?: string;
+  } = {},
+  pageSize = 100,
+): AsyncGenerator<L1RecordRow[], void, void> {
+  const query = prepareL1Search(opts);
+  if (query === undefined) return;
+  const size = Math.max(1, Math.floor(pageSize));
+  let page: L1RecordRow[] = [];
+  try {
+    const rows = query.stmt.iterate(...query.params) as Iterable<Record<string, unknown>>;
+    for (const raw of rows) {
+      const row = toRow(raw);
+      if (!query.accept(row)) continue;
+      page.push(row);
+      if (page.length >= size) { yield page; page = []; }
+    }
+  } catch {
+    // 表不在/结构变了：如实空（已 yield 的页无法收回，与旧整批失败回空同口径）
+    return;
+  } finally {
+    try {
+      query.db.close();
+    } catch {
+      /* 已关 */
+    }
+  }
+  if (page.length > 0) yield page;
 }

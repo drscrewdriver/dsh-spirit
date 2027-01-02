@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.13.140 (2027-01-02)
+
+### Fixed
+
+- **spirit #4 (continued): 0.13.137 only sliced the digest-calculation loops; the read paths and planning stages were still monolithic.** Reporter retest on 0.13.138: readL1 144.4ms, loadL1Entities 65.2ms, knowledgeRead 46.7ms, distillPlan 43.9ms, knowledgeLinks 27.9ms, entityLinks 21.5ms — each a single synchronous segment over the 12ms budget. This release routes those stages through the slicer as well (SQLite writes stay single synchronous transactions).
+  - **Paged reads**: `src/prime/l1-source.ts` adds `iterSearchL1RecordsPages` (`StatementSync.iterate()`, same SQL / ORDER BY, yields a page per pageSize rows) and `iterL1EntitiesPages` (`l1EntityPages` sync generator core; `loadL1Entities` drains it batch-wise); `src/prime/session-digest.ts` adds `iterSessionDigestRowsPages` (same semantics as `loadSessionDigestRows`). runOnce in `src/prime/align-digest.ts` consumes the paged iterators and calls `slicer.checkpoint()` between pages.
+  - **Sliced planning/linking**: `buildEntityLinks` / `linkKnowledgeRecords` in `src/prime/entity-align.ts` gain generator cores plus `buildEntityLinksSliced` / `linkKnowledgeRecordsSliced` (checkpoint per upstream entity / per row); `buildEntityLinks` reads the alias index once (no per-alias prepare) and `linkKnowledgeRecords` loads the alias index once per call (previously re-read per row). `src/prime/distill-digest.ts` extracts `planDigestSteps` and adds `planDigestsFromSummariesSliced` (milestone L1 rows read through the paged iterator). Sync function signatures are unchanged; `l1-ingest` and other callers stay as-is.
+  - **Timings semantics**: `record()` measures the wall-clock duration of each synchronous work segment (closes the segment on every record, reopens the start after each await, keeps the max); test thresholds are now load-aware — an idle heartbeat baseline is sampled for 250ms before the run and the assertions use `max(50, idleMaxGap*2+20)` for stage timings and `max(100, idleMaxGap*2+20)` for the heartbeat.
+  - **Tests**: `tests/align-digest-async.test.ts` gains three cases — paged reads equal batch reads in order and set (session rows / L1 records / entity hints), sliced entity links and knowledge refs equal the sync versions; a 400-row corpus with a tiny budget yields more times than there are rows; and a knowledge-only corpus (fully filtered out of session digests) still yields >100 times through read paging and knowledge-link slicing (about 12 boundary yields without slicing). Isolated 2000-row bench: yields=63, elapsed≈712ms, maxHeartbeatGap 14.0ms, per-stage ≤4.3ms (before: yields=303, elapsed≈4357ms, maxHeartbeatGap 50.8ms, readL1 31.8ms / sessionWrite 41.1ms). Full `vitest run` 1134/1134 pass (34.4ms/19.3ms under parallel load); `bdd:gen` refreshed 6 shadow mirrors; `check-bdd-anchors` passes.
+
 ## 0.13.138 (2026-12-25)
 
 ### Fixed

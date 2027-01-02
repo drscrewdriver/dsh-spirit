@@ -17,7 +17,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DistillDigestRow } from '../contract.js';
 import { loadAliasIndex, matchEntitiesWithIndex } from './entity-align.js';
 import { classifyL1Type, toSummaryText, type ProceduralLine, type ProceduralSummary } from './distill-summary.js';
-import { searchL1Records, type L1RecordRow } from './l1-source.js';
+import { iterSearchL1RecordsPages, searchL1Records, type L1RecordRow } from './l1-source.js';
 
 /** 无会话归属的兜底桶（上游偶发缺 session_id）。 */
 export const UNSESSIONED_KEY = 'l1-unsessioned';
@@ -146,6 +146,26 @@ export function loadSessionDigestRows(opts: { days?: number; limit?: number; dbP
   const limit = Math.max(1, Math.min(2000, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : 2000)));
   return searchL1Records({ days, limit, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) })
     .filter((row) => classifyL1Type(row.type) === 'procedural');
+}
+
+/**
+ * 异步分片读参与会话档的流程性 L1 行（#4）：与 `loadSessionDigestRows` 同序同集，
+ * 每页 ~pageSize 条——消费方在页间让出事件循环（readL1 曾是一次 144ms 的整块同步）。
+ */
+export async function* iterSessionDigestRowsPages(
+  opts: { days?: number; limit?: number; dbPath?: string } = {},
+  pageSize = 100,
+): AsyncGenerator<L1RecordRow[], void, void> {
+  const days = Number.isFinite(opts.days) ? Math.max(0, Math.floor(opts.days as number)) : 0;
+  const limit = Math.max(1, Math.min(2000, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : 2000)));
+  const size = Math.max(1, Math.floor(pageSize));
+  for await (const rows of iterSearchL1RecordsPages(
+    { days, limit, ...(opts.dbPath === undefined ? {} : { dbPath: opts.dbPath }) },
+    size,
+  )) {
+    // 每个上游页产出一次（过滤后可空）：即使整页被过滤掉，消费方也有一次 checkpoint 让出的机会。
+    yield rows.filter((row) => classifyL1Type(row.type) === 'procedural');
+  }
 }
 
 /** 按会话首现顺序分桶（旧实现同口径：先会话内、再跨会话合并）。 */

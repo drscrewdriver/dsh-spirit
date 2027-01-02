@@ -5,7 +5,7 @@
 # @bdd-anchor: SessionDigestPlanRow
 # @bdd-anchor: SessionDigestPlan
 # @bdd-anchor: loadSessionDigestRows
-# @bdd-hash: de9d94be78ef
+# @bdd-hash: 30d512881e59
 
 Feature: prime/session-digest
   作为本仓维护者
