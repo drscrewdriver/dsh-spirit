@@ -1,6 +1,6 @@
 {
   "name": "dsh-spirit",
-  "version": "0.13.141",
+  "version": "0.13.142",
   "description": "DSH 生平编年插件：把「事（交付）/ 感（体验）/ 线（里程碑）/ 得知 / 关于这个人」编到同一条时间轴上，带温度（还热着→快淡忘了）；模型步骤前注入「此刻 + 刚发生 + 被勾起 + 暖」。不是事实记忆库，是这条鱼的生平。",
   "type": "module",
   "main": "dist/index.js",
@@ -18,19 +18,24 @@
     "dataDirsVersion": 3,
     "dataDirs": [
       {
-        "id": "dsh-spirit-data",
+        "id": "spirit-data",
         "root": "dshHome",
         "path": "spirit",
+        "role": "config",
+        "consistency": "sqlite-wal",
         "resolve": {
           "fromSetting": "dataDir"
         },
         "allowOutsideHome": true,
-        "role": "config",
-        "consistency": "sqlite-wal",
-        "label": {
-          "zh": "Spirit 数据",
-          "en": "Spirit data"
-        }
+        "exclude": [
+          "*.log",
+          "*.tmp",
+          "*.lock",
+          "*secret*",
+          "*credential*",
+          "*.key",
+          "*.pem"
+        ]
       }
     ],
     "bundle": {
