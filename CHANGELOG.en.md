@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
-## Unreleased — 0.4-only (DRSC removed)
+## 0.14.0 — 2027-01-02 (0.4-only, DRSC removed)
 
 - **dsh-spirit now uses only official session services**: full-text search via `ctx.sessionSearch` (one representative hit per session across sessions, `searchSession` within the current session) and raw log reads via `ctx.sessionQuery.readSession`. History candidate mapping moved to `src/official/hits.ts`; new source anchors are `session:<sessionId>:<seq>` while legacy `drsc:` anchors remain readable.
 - **Redaction**: added the official gateway `src/official/session.ts` and `src/util/redact.ts` (pure functions ported from DRSC `src/redact.ts`); snippets and raw-event text are redacted at the gateway exit.
