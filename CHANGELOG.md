@@ -4,6 +4,8 @@
 
 ## 0.13.140 — 2027-01-02
 
+**正式版**：与 `0.13.140-rc.1` 同构建转正（代码一致，经 rc 通道验证）。
+
 ### 修正
 
 - **spirit #4（续）：0.13.137 只分片了摘要计算段，读路径与规划段仍整块同步。** 报告人 0.13.138 复验：readL1 144.4ms、loadL1Entities 65.2ms、knowledgeRead 46.7ms、distillPlan 43.9ms、knowledgeLinks 27.9ms、entityLinks 21.5ms 单段超 12ms 预算；这版把这些阶段也接入分片 runner（写事务保持一次性同步）。

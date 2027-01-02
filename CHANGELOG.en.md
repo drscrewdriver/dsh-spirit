@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Versioning is semantic.
 
 ## 0.13.140 (2027-01-02)
 
+**Stable release**: same build as `0.13.140-rc.1`, promoted after rc verification.
+
 ### Fixed
 
 - **spirit #4 (continued): 0.13.137 only sliced the digest-calculation loops; the read paths and planning stages were still monolithic.** Reporter retest on 0.13.138: readL1 144.4ms, loadL1Entities 65.2ms, knowledgeRead 46.7ms, distillPlan 43.9ms, knowledgeLinks 27.9ms, entityLinks 21.5ms — each a single synchronous segment over the 12ms budget. This release routes those stages through the slicer as well (SQLite writes stay single synchronous transactions).
