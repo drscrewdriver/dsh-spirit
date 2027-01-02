@@ -2,6 +2,14 @@
 
 本项目的所有值得记录的变更都写在这里。版本号遵循语义化版本。
 
+## 0.14.0 — 2027-01-02
+
+**新增 `dsh.dataDirs` 协议 v3 声明**：`package.json` 的 `dsh` 字段新增机器可读数据目录声明，供备份/迁移/同步工具自动发现 Spirit 数据。
+
+- 区域 `dsh-spirit-data`：`root: "dshHome"`、`path: "spirit"`（默认 `$DSH_HOME/spirit`，与 `src/config.ts:414-415` `resolveDataDir` 的 `dshHomePath('spirit')` 一致）；`resolve.fromSetting: "dataDir"` 跟随 `dataDir` 设置、`allowOutsideHome: true`；`role: "config"`、`consistency: "sqlite-wal"`（`src/db/open.ts:75` `PRAGMA journal_mode = WAL`）。
+- 仅静态元数据：不新增运行时依赖，不改存储逻辑、配置键、工具契约或导出面。
+- 验证：`npx dsh-data-dirs@latest validate package.json --json` → `ok: true, protocolVersion: 3, areas: 1`，0 error / 0 warning；`npm run typecheck` 通过；`npx vitest run --maxWorkers=2` 118 files / 1134 tests 全过；`npm run lint`、`npm run build`、`npm run smoke` 与 `node scripts/check-bdd-anchors.mjs`（4 passed）通过。
+
 ## 0.13.140 — 2027-01-02
 
 **正式版**：与 `0.13.140-rc.1` 同构建转正（代码一致，经 rc 通道验证）。

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Versioning is semantic.
 
+## 0.14.0 (2027-01-02)
+
+**New `dsh.dataDirs` protocol v3 declaration**: the `dsh` object in `package.json` now carries machine-readable data-directory metadata so backup/migration/sync tools can discover Spirit data automatically.
+
+- Area `dsh-spirit-data`: `root: "dshHome"`, `path: "spirit"` (default `$DSH_HOME/spirit`, matching `dshHomePath('spirit')` in `src/config.ts:414-415`); `resolve.fromSetting: "dataDir"` follows the `dataDir` setting with `allowOutsideHome: true`; `role: "config"`, `consistency: "sqlite-wal"` (`PRAGMA journal_mode = WAL`, `src/db/open.ts:75`).
+- Static metadata only: no new runtime dependency; storage logic, config keys, tool contracts and exports are unchanged.
+- Verified: `npx dsh-data-dirs@latest validate package.json --json` → `ok: true, protocolVersion: 3, areas: 1`, 0 error / 0 warning; `npm run typecheck` passed; `npx vitest run --maxWorkers=2` 118 files / 1134 tests passed; `npm run lint`, `npm run build`, `npm run smoke` and `node scripts/check-bdd-anchors.mjs` (4 passed) passed.
+
 ## 0.13.140 (2027-01-02)
 
 **Stable release**: same build as `0.13.140-rc.1`, promoted after rc verification.
