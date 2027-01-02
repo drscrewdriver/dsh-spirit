@@ -15,6 +15,24 @@
     "./package.json": "./package.json"
   },
   "dsh": {
+    "dataDirsVersion": 3,
+    "dataDirs": [
+      {
+        "id": "dsh-spirit-data",
+        "root": "dshHome",
+        "path": "spirit",
+        "resolve": {
+          "fromSetting": "dataDir"
+        },
+        "allowOutsideHome": true,
+        "role": "config",
+        "consistency": "sqlite-wal",
+        "label": {
+          "zh": "Spirit 数据",
+          "en": "Spirit data"
+        }
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
